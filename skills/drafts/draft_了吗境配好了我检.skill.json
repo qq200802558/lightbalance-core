@@ -1,0 +1,45 @@
+{
+  "name": "draft_了吗境配好了我检",
+  "description": "帮我检查本机wsl2环境配置好了吗？",
+  "category": "草稿",
+  "author": "Plaw 自动生成",
+  "version": "0.1",
+  "status": "draft",
+  "source_pattern": {
+    "count": 3,
+    "tools": [
+      "run_wsl_command",
+      "run_command"
+    ],
+    "examples": [
+      "帮我检查本机wsl2环境配置好了吗？"
+    ]
+  },
+  "input_schema": {
+    "type": "object",
+    "properties": {},
+    "required": []
+  },
+  "output_schema": {
+    "type": "object",
+    "properties": {
+      "result": {
+        "type": "string",
+        "description": "执行结果"
+      }
+    },
+    "required": [
+      "result"
+    ]
+  },
+  "steps": [
+    {
+      "tool": "run_wsl_command",
+      "args": {}
+    },
+    {
+      "tool": "run_command",
+      "args": {}
+    }
+  ]
+}

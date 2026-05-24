@@ -1,0 +1,23 @@
+"""工具定义列表（供给 LLM 的 function calling schema）"""
+# ==== 18 个静态工具定义，动态工具由 core/tools/*.py 注入 ====
+TOOL_DEFINITIONS = [
+    {"type": "function", "function": {"name": "run_command", "description": "在终端/命令行中执行一条命令，返回输出结果", "parameters": {"type": "object", "properties": {"command": {"type": "string", "description": "要执行的命令"}}, "required": ["command"]}}},
+    {"type": "function", "function": {"name": "open_file", "description": "用系统默认程序打开一个文件或文件夹", "parameters": {"type": "object", "properties": {"path": {"type": "string", "description": "文件或文件夹的完整路径"}}, "required": ["path"]}}},
+    {"type": "function", "function": {"name": "read_file", "description": "读取文件内容 (文本文件)", "parameters": {"type": "object", "properties": {"path": {"type": "string", "description": "文件的完整路径"}, "encoding": {"type": "string", "description": "文件编码，默认 utf-8"}}, "required": ["path"]}}},
+    {"type": "function", "function": {"name": "write_file", "description": "写入内容到文件 (会覆盖已有内容)", "parameters": {"type": "object", "properties": {"path": {"type": "string", "description": "文件的完整路径"}, "content": {"type": "string", "description": "要写入的内容"}}, "required": ["path", "content"]}}},
+    {"type": "function", "function": {"name": "screenshot", "description": "截取屏幕截图，返回保存的文件路径", "parameters": {"type": "object", "properties": {}}}},
+    {"type": "function", "function": {"name": "mouse_click", "description": "模拟鼠标点击 (默认左键)", "parameters": {"type": "object", "properties": {"x": {"type": "integer", "description": "屏幕 X 坐标"}, "y": {"type": "integer", "description": "屏幕 Y 坐标"}, "button": {"type": "string", "description": "鼠标按键: left, right, middle，默认 left"}}, "required": ["x", "y"]}}},
+    {"type": "function", "function": {"name": "type_text", "description": "在当前位置输入文字", "parameters": {"type": "object", "properties": {"text": {"type": "string", "description": "要输入的文字内容"}}, "required": ["text"]}}},
+    {"type": "function", "function": {"name": "press_key", "description": "模拟按键：enter, ctrl+c, win+r 等", "parameters": {"type": "object", "properties": {"keys": {"type": "string", "description": "按键组合，如 enter/ctrl+c/win+r"}}, "required": ["keys"]}}},
+    {"type": "function", "function": {"name": "get_cursor_position", "description": "获取当前鼠标在屏幕上的位置坐标", "parameters": {"type": "object", "properties": {}}}},
+    {"type": "function", "function": {"name": "list_directory", "description": "列出指定目录中的文件和文件夹", "parameters": {"type": "object", "properties": {"path": {"type": "string", "description": "目录路径，默认当前目录"}}, "required": []}}},
+    {"type": "function", "function": {"name": "run_python_code", "description": "执行一段 Python 代码 (用于计算、数据处理等)，返回 print 输出", "parameters": {"type": "object", "properties": {"code": {"type": "string", "description": "要执行的 Python 代码"}}, "required": ["code"]}}},
+    {"type": "function", "function": {"name": "query_memory", "description": "查询本地命令记忆库，支持关键词搜索", "parameters": {"type": "object", "properties": {"query": {"type": "string", "description": "搜索关键词，为空则返回常用命令"}, "limit": {"type": "integer", "description": "返回结果数量上限，默认 10"}}, "required": []}}},
+    {"type": "function", "function": {"name": "list_processes", "description": "列出当前系统运行的进程（名称、PID、内存占用等），支持按名称筛选", "parameters": {"type": "object", "properties": {"filter": {"type": "string", "description": "可选，按进程名称筛选"}, "top": {"type": "integer", "description": "可选，返回前 N 条结果，默认 20"}}, "required": []}}},
+    {"type": "function", "function": {"name": "list_ports", "description": "列出当前系统正在监听的网络端口及其对应的进程 PID", "parameters": {"type": "object", "properties": {"port": {"type": "integer", "description": "可选，按端口号筛选"}}, "required": []}}},
+    {"type": "function", "function": {"name": "get_system_load", "description": "获取当前系统资源使用情况：CPU 使用率、内存使用量、磁盘使用量", "parameters": {"type": "object", "properties": {}}}},
+    {"type": "function", "function": {"name": "read_plan", "description": "读取当前工作计划的完整内容，包括所有任务状态", "parameters": {"type": "object", "properties": {}, "required": []}}},
+    {"type": "function", "function": {"name": "advance_plan", "description": "完成当前任务后推进到下一个任务", "parameters": {"type": "object", "properties": {"note": {"type": "string", "description": "当前任务的完成备注，记录做了什么、有什么产出"}}, "required": ["note"]}}},
+    {"type": "function", "function": {"name": "add_plan_note", "description": "给当前任务添加备注，不推进任务", "parameters": {"type": "object", "properties": {"note": {"type": "string", "description": "要添加的备注内容"}}, "required": ["note"]}}},
+    {"type": "function", "function": {"name": "save_template", "description": "保存问答对到模板库，下次相同问题直接命中，无需调 AI", "parameters": {"type": "object", "properties": {"trigger": {"type": "string", "description": "用户的典型问法"}, "response": {"type": "string", "description": "模板回复"}}, "required": ["trigger", "response"]}}},
+]

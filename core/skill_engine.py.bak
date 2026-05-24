@@ -1,0 +1,449 @@
+"""技能引擎 — 执行本地技能定义文件，隔离错误，可被 AI 读/改
+
+工作模式：
+- 所有技能定义在 skills/*.skill.json 中
+- skills/index.json 维护技能索引（供 LLM 按名字匹配）
+- 每个技能独立一个文件，错误不影响全局
+- 支持输入/输出 schema 校验（契约执行）
+- 支持模式记录和自动生成技能草稿（技能固化）
+"""
+
+import os
+import json
+import re
+import hashlib
+from datetime import datetime
+
+SKILLS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "skills")
+DRAFTS_DIR = os.path.join(SKILLS_DIR, "drafts")
+PATTERNS_FILE = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+    "memory",
+    "patterns.json",
+)
+CONTRACT_LOG = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+    "debug_err.log",
+)
+
+_DRAFT_THRESHOLD = 3
+
+
+def _log_contract_violation(skill_name: str, stage: str, detail: str):
+    try:
+        entry = {
+            "timestamp": datetime.now().isoformat(),
+            "type": "contract_violation",
+            "skill": skill_name,
+            "stage": stage,
+            "detail": detail,
+        }
+        with open(CONTRACT_LOG, "a", encoding="utf-8") as f:
+            f.write(f"\n{json.dumps(entry, ensure_ascii=False)}\n")
+    except Exception:
+        pass
+
+
+def validate_against_schema(value, schema: dict, path: str = "$") -> list:
+    errors = []
+    if not schema:
+        return errors
+    schema_type = schema.get("type")
+    if value is None:
+        if schema.get("nullable", False):
+            return errors
+        return [f"{path}: 值为空"]
+    if schema_type == "string":
+        if not isinstance(value, str):
+            errors.append(f"{path}: 期望 string, 得到 {type(value).__name__}")
+        elif "maxLength" in schema and len(value) > schema["maxLength"]:
+            errors.append(f"{path}: 长度 {len(value)} 超过上限 {schema['maxLength']}")
+        elif "minLength" in schema and len(value) < schema["minLength"]:
+            errors.append(f"{path}: 长度 {len(value)} 低于下限 {schema['minLength']}")
+    elif schema_type == "integer":
+        if isinstance(value, bool) or not isinstance(value, int):
+            errors.append(f"{path}: 期望 integer, 得到 {type(value).__name__}")
+        else:
+            if "minimum" in schema and value < schema["minimum"]:
+                errors.append(f"{path}: {value} 低于最小值 {schema['minimum']}")
+            if "maximum" in schema and value > schema["maximum"]:
+                errors.append(f"{path}: {value} 超过最大值 {schema['maximum']}")
+    elif schema_type == "number":
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            errors.append(f"{path}: 期望 number, 得到 {type(value).__name__}")
+    elif schema_type == "boolean":
+        if not isinstance(value, bool):
+            errors.append(f"{path}: 期望 boolean, 得到 {type(value).__name__}")
+    elif schema_type == "array":
+        if not isinstance(value, list):
+            errors.append(f"{path}: 期望 array, 得到 {type(value).__name__}")
+        else:
+            item_schema = schema.get("items", {})
+            min_items = schema.get("minItems", 0)
+            max_items = schema.get("maxItems", float("inf"))
+            if len(value) < min_items:
+                errors.append(f"{path}: 元素数 {len(value)} 少于最小值 {min_items}")
+            if len(value) > max_items:
+                errors.append(f"{path}: 元素数 {len(value)} 超过最大值 {max_items}")
+            for i, item in enumerate(value):
+                errors.extend(validate_against_schema(item, item_schema, f"{path}[{i}]"))
+    elif schema_type == "object":
+        if not isinstance(value, dict):
+            errors.append(f"{path}: 期望 object, 得到 {type(value).__name__}")
+        else:
+            props = schema.get("properties", {})
+            required = schema.get("required", [])
+            for req_key in required:
+                if req_key not in value:
+                    errors.append(f"{path}.{req_key}: 缺少必填字段")
+            for key, val in value.items():
+                if key in props:
+                    errors.extend(validate_against_schema(val, props[key], f"{path}.{key}"))
+    return errors
+
+
+def validate_skill_io(skill: dict) -> list:
+    errors = []
+    for schema_key in ("input_schema", "output_schema"):
+        schema = skill.get(schema_key)
+        if schema is None:
+            continue
+        if not isinstance(schema, dict):
+            errors.append(f"{schema_key}: 必须是 object")
+            continue
+        st = schema.get("type")
+        if st and st not in ("object", "array", "string", "integer", "number", "boolean"):
+            errors.append(f"{schema_key}.type: 未知类型 '{st}'")
+    return errors
+
+
+def _skill_path(name: str) -> str:
+    index = _load_index()
+    for sk in index.get("skills", []):
+        if sk["name"] == name:
+            return os.path.join(SKILLS_DIR, sk["file"])
+    return None
+
+
+def _load_index() -> dict:
+    path = os.path.join(SKILLS_DIR, "index.json")
+    if not os.path.isfile(path):
+        return {"skills": []}
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return {"skills": []}
+
+
+def _load_skill(name: str) -> dict:
+    skill_file = _skill_path(name)
+    if not skill_file or not os.path.isfile(skill_file):
+        return None
+    try:
+        with open(skill_file, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except Exception as e:
+        return {"error": f"读取技能文件失败: {e}"}
+
+
+def list_skills() -> list:
+    index = _load_index()
+    return [
+        {
+            "name": s["name"],
+            "description": s["description"],
+            "category": s.get("category", "未分类"),
+            "frequency": s.get("frequency", 0),
+            "input_schema": s.get("input_schema"),
+            "output_schema": s.get("output_schema"),
+        }
+        for s in index.get("skills", [])
+    ]
+
+
+def format_skills_for_prompt() -> str:
+    skills = list_skills()
+    if not skills:
+        return ""
+    lines = ["\n【本地技能系统】你可以通过 run_skill 工具调用以下预装技能："]
+    for sk in skills:
+        desc = sk.get("description", "")
+        ins = sk.get("input_schema")
+        outs = sk.get("output_schema")
+        parts = [f"  · {sk['name']}: {desc}"]
+        if ins and ins.get("properties"):
+            param_keys = list(ins["properties"].keys())
+            parts.append(f"    输入参数: {', '.join(param_keys)}")
+        if outs and outs.get("properties"):
+            out_keys = list(outs["properties"].keys())
+            parts.append(f"    输出字段: {', '.join(out_keys)}")
+        lines.extend(parts)
+    lines.append("\n当用户请求匹配某个技能的描述时，优先使用 run_skill 而非手动组合工具。")
+    return "\n".join(lines)
+
+
+def _substitute_vars(value, inputs: dict):
+    """递归替换字符串中的 {var} 占位符为 inputs 中的实际值"""
+    if isinstance(value, str):
+        for k, v in (inputs or {}).items():
+            placeholder = "{" + k + "}"
+            if placeholder in value:
+                value = value.replace(placeholder, str(v))
+        return value
+    elif isinstance(value, dict):
+        return {k: _substitute_vars(v, inputs) for k, v in value.items()}
+    elif isinstance(value, list):
+        return [_substitute_vars(v, inputs) for v in value]
+    return value
+
+
+def execute_skill(name: str, inputs: dict = None) -> str:
+    skill = _load_skill(name)
+    if skill is None:
+        return f"❌ 未知技能: {name}。可用技能: {', '.join(s['name'] for s in list_skills())}"
+    if "error" in skill:
+        return f"❌ {skill['error']}"
+    steps = skill.get("steps", [])
+    if not steps:
+        return f"⚠️ 技能「{name}」没有定义执行步骤"
+    from core.tools import execute_tool
+    input_schema = skill.get("input_schema")
+    if input_schema and inputs is not None:
+        input_errors = validate_against_schema(inputs, input_schema)
+        if input_errors:
+            detail = "; ".join(input_errors)
+            _log_contract_violation(name, "input", detail)
+            return f"❌ 技能「{name}」输入校验失败: {detail}"
+    results = []
+    total = len(steps)
+    for i, step in enumerate(steps, 1):
+        tool_name = step.get("tool", "")
+        args = step.get("args", {})
+        # 替换 args 中的 {var} 占位符
+        args = _substitute_vars(args, inputs or {})
+        try:
+            result = execute_tool(tool_name, args)
+            results.append(f"[步骤 {i}/{total}] 执行 {tool_name}: ✅ 成功")
+        except Exception as e:
+            results.append(f"[步骤 {i}/{total}] 执行 {tool_name}: ❌ 失败 - {e}")
+    output_schema = skill.get("output_schema")
+    full_report = f"✅ 技能「{name}」执行完成 ({len(results)} 步骤)\n" + "\n".join(results)
+    if output_schema:
+        output_value = {"report": full_report}
+        output_errors = validate_against_schema(output_value, output_schema)
+        if output_errors:
+            detail = "; ".join(output_errors)
+            _log_contract_violation(name, "output", detail)
+    _increment_frequency(name)
+    return full_report
+
+
+def _increment_frequency(name: str):
+    try:
+        index_path = os.path.join(SKILLS_DIR, "index.json")
+        with open(index_path, "r", encoding="utf-8") as f:
+            index = json.load(f)
+        for sk in index.get("skills", []):
+            if sk["name"] == name:
+                sk["frequency"] = sk.get("frequency", 0) + 1
+                break
+        with open(index_path, "w", encoding="utf-8") as f:
+            json.dump(index, f, ensure_ascii=False, indent=2)
+    except Exception:
+        pass
+
+
+# ===================================================================
+#  Phase 4：技能固化
+# ===================================================================
+
+_NORMALIZE_NOISE = frozenset({
+    '帮我','我打','打来','来这','这个','那个','个文','个配',
+    '给我','你看','看看','出来','一下','一些','知道',
+    '可以','能用','使用','怎么','什么',
+})
+
+
+def _normalize_input(text: str) -> str:
+    """归一化用户输入：提取中文+英文 2-gram 并过滤噪音"""
+    cleaned = re.sub(r'[^a-zA-Z0-9\u4e00-\u9fff]', '', text)
+    grams = set()
+    for seg in re.findall(r'[\u4e00-\u9fff]{2,}', cleaned):
+        for i in range(len(seg) - 1):
+            g = seg[i:i+2]
+            if g not in _NORMALIZE_NOISE:
+                grams.add(g)
+    for w in re.findall(r'[a-zA-Z]{2,}', cleaned):
+        grams.add(w.lower())
+    return json.dumps(sorted(grams), ensure_ascii=False, separators=(',',':'))
+
+
+def _load_patterns() -> list:
+    try:
+        if os.path.isfile(PATTERNS_FILE):
+            with open(PATTERNS_FILE, "r", encoding="utf-8") as f:
+                return json.load(f)
+    except Exception:
+        pass
+    return []
+
+
+def _save_patterns(patterns: list):
+    try:
+        os.makedirs(os.path.dirname(PATTERNS_FILE), exist_ok=True)
+        with open(PATTERNS_FILE, "w", encoding="utf-8") as f:
+            json.dump(patterns[-200:], f, ensure_ascii=False, indent=2)
+    except Exception:
+        pass
+
+
+def record_pattern(user_input: str, tools_used: list, force: bool = False) -> dict:
+    """记录模式，达到阈值时生成草稿。force=True 时跳过阈值限制立即生成"""
+    if not user_input or not tools_used:
+        return {}
+
+    norm = _normalize_input(user_input)
+    try:
+        cur = set(json.loads(norm))
+    except Exception:
+        return {}
+
+    if not cur:
+        return {}
+
+    patterns = _load_patterns()
+    tool_set = set(tools_used)
+
+    # 找匹配：Jaccard >= 0.5 且工具交集非空
+    matched = None
+    for p in patterns:
+        try:
+            p_set = set(json.loads(p.get("normalized", "[]")))
+        except Exception:
+            continue
+        inter = cur & p_set
+        union = cur | p_set
+        if union and len(inter) / len(union) >= 0.5:
+            if set(p.get("tools_used", [])) & tool_set:
+                matched = p
+                break
+
+    if matched:
+        matched["count"] = matched.get("count", 0) + 1
+        matched["last_seen"] = datetime.now().isoformat()
+        matched["tools_used"] = list(tool_set)
+        examples = matched.get("examples", [])
+        if user_input not in examples:
+            examples.append(user_input)
+        matched["examples"] = examples
+        _save_patterns(patterns)
+
+        if matched["count"] >= _DRAFT_THRESHOLD and not matched.get("drafted"):
+            draft = _generate_draft_from_pattern(matched)
+            matched["drafted"] = True
+            _save_patterns(patterns)
+            return draft
+
+        # force 模式下，即使 count 未达到阈值也生成
+        if force and not matched.get("drafted"):
+            # 临时提升 count 到阈值，强制生成
+            old_count = matched["count"]
+            matched["count"] = _DRAFT_THRESHOLD
+            draft = _generate_draft_from_pattern(matched)
+            matched["drafted"] = True
+            matched["count"] = old_count
+            _save_patterns(patterns)
+            return draft
+        return {}
+
+    # 新记录
+    patterns.append({
+        "normalized": norm,
+        "count": 1,
+        "tools_used": list(tool_set),
+        "examples": [user_input],
+        "first_seen": datetime.now().isoformat(),
+        "last_seen": datetime.now().isoformat(),
+        "drafted": False,
+    })
+
+    # force 模式下对新记录强制生成
+    if force:
+        last = patterns[-1]
+        last["count"] = _DRAFT_THRESHOLD
+        draft = _generate_draft_from_pattern(last)
+        last["drafted"] = True
+        last["count"] = 1  # 重置 count 不破坏模式
+        _save_patterns(patterns)
+        return draft
+
+    _save_patterns(patterns)
+    return {}
+
+
+def _generate_draft_from_pattern(pattern: dict) -> dict:
+    try:
+        os.makedirs(DRAFTS_DIR, exist_ok=True)
+        examples = pattern.get("examples", [])
+        desc = examples[0][:60] if examples else "自动生成技能草稿"
+        # 从 gram 集合中提取中文词作为技能名
+        grams = json.loads(pattern.get("normalized", "[]"))
+        cn_grams = [g for g in grams if re.match(r'^[\u4e00-\u9fff]{2}$', g)]
+        name_part = ''.join(cn_grams[:4]) or "auto"
+        skill_name = f"draft_{name_part}"
+
+        draft = {
+            "name": skill_name,
+            "description": desc,
+            "category": "草稿",
+            "author": "Plaw 自动生成",
+            "version": "0.1",
+            "status": "draft",
+            "source_pattern": {
+                "count": pattern.get("count", 0),
+                "tools": pattern.get("tools_used", []),
+                "examples": examples,
+            },
+            "input_schema": {"type": "object", "properties": {}, "required": []},
+            "output_schema": {
+                "type": "object",
+                "properties": {"result": {"type": "string", "description": "执行结果"}},
+                "required": ["result"],
+            },
+            "steps": [{"tool": t, "args": {}} for t in pattern.get("tools_used", [])],
+        }
+
+        draft_file = f"{skill_name}.skill.json"
+        draft_path = os.path.join(DRAFTS_DIR, draft_file)
+        with open(draft_path, "w", encoding="utf-8") as f:
+            json.dump(draft, f, ensure_ascii=False, indent=2)
+
+        # 加入索引
+        index_path = os.path.join(SKILLS_DIR, "index.json")
+        index = _load_index()
+        exists = any(sk["name"] == skill_name for sk in index.get("skills", []))
+        if not exists:
+            index.setdefault("skills", []).append({
+                "name": skill_name,
+                "description": f"📝 {desc} (草稿)",
+                "file": f"drafts/{draft_file}",
+                "category": "草稿",
+                "frequency": 0,
+                "status": "draft",
+            })
+            with open(index_path, "w", encoding="utf-8") as f:
+                json.dump(index, f, ensure_ascii=False, indent=2)
+
+        return {"name": skill_name, "description": desc, "count": pattern.get("count", 0)}
+    except Exception as e:
+        return {"error": str(e)}
+
+
+def list_drafts() -> list:
+    index = _load_index()
+    return [
+        {"name": s["name"], "description": s.get("description", ""), "count": s.get("frequency", 0)}
+        for s in index.get("skills", [])
+        if s.get("status") == "draft"
+    ]

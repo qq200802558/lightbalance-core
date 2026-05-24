@@ -1,0 +1,36 @@
+{
+  "timestamp": "2026-05-19T12:43:56.658742",
+  "type": "startup_self_inspection",
+  "rules": {
+    "total": 0,
+    "names": [],
+    "history_count": 0,
+    "operations_count": 0,
+    "last_modified": null
+  },
+  "operations": [],
+  "logs": {
+    "total_requests": 34,
+    "by_layer": {
+      "input": 34,
+      "center": 34,
+      "action": 39,
+      "output": 34,
+      "archive": 34
+    },
+    "by_type": {
+      "modification_request": 5,
+      "general_dialogue": 24,
+      "self_proof": 4,
+      "help_request": 1
+    },
+    "errors": 0
+  },
+  "archive": {
+    "total_loops": 124,
+    "completed": 122,
+    "interrupted": 0,
+    "most_used_tools": [],
+    "recent_input_sample": "你说你操作了我给你的仓库，但是仓库是空的"
+  }
+}

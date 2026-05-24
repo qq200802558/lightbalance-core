@@ -1,0 +1,36 @@
+{
+  "timestamp": "2026-05-19T12:30:08.762419",
+  "type": "startup_self_inspection",
+  "rules": {
+    "total": 0,
+    "names": [],
+    "history_count": 0,
+    "operations_count": 0,
+    "last_modified": null
+  },
+  "operations": [],
+  "logs": {
+    "total_requests": 29,
+    "by_layer": {
+      "input": 29,
+      "center": 29,
+      "action": 31,
+      "output": 29,
+      "archive": 29
+    },
+    "by_type": {
+      "modification_request": 5,
+      "general_dialogue": 19,
+      "self_proof": 4,
+      "help_request": 1
+    },
+    "errors": 0
+  },
+  "archive": {
+    "total_loops": 119,
+    "completed": 117,
+    "interrupted": 0,
+    "most_used_tools": [],
+    "recent_input_sample": "看看你最新的状态"
+  }
+}

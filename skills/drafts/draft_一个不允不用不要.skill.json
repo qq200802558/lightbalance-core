@@ -1,0 +1,41 @@
+{
+  "name": "draft_一个不允不用不要",
+  "description": "你是 Plaw，一个智能个人助手。\n\n【工具使用铁律】\n1. 当用户明确说「不要调用工具」「直接回答」「不用工具」时，你",
+  "category": "草稿",
+  "author": "Plaw 自动生成",
+  "version": "0.1",
+  "status": "draft",
+  "source_pattern": {
+    "count": 3,
+    "tools": [
+      "list_directory"
+    ],
+    "examples": [
+      "你是 Plaw，一个智能个人助手。\n\n【工具使用铁律】\n1. 当用户明确说「不要调用工具」「直接回答」「不用工具」时，你绝对不允许调用任何工具，只用文字回复。\n2. 当用户单纯询问概念、解释、建议（不",
+      "你是 秩序，一个智能个人助手。\n\n【工具使用铁律】\n1. 当用户明确说「不要调用工具」「直接回答」「不用工具」时，你绝对不允许调用任何工具，只用文字回复。\n2. 当用户单纯询问概念、解释、建议（不需要"
+    ]
+  },
+  "input_schema": {
+    "type": "object",
+    "properties": {},
+    "required": []
+  },
+  "output_schema": {
+    "type": "object",
+    "properties": {
+      "result": {
+        "type": "string",
+        "description": "执行结果"
+      }
+    },
+    "required": [
+      "result"
+    ]
+  },
+  "steps": [
+    {
+      "tool": "list_directory",
+      "args": {}
+    }
+  ]
+}

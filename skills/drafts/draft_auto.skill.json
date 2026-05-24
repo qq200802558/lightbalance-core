@@ -1,0 +1,40 @@
+{
+  "name": "draft_auto",
+  "description": "None",
+  "category": "草稿",
+  "author": "Plaw 自动生成",
+  "version": "0.1",
+  "status": "draft",
+  "source_pattern": {
+    "count": 3,
+    "tools": [
+      "read_file"
+    ],
+    "examples": [
+      "None"
+    ]
+  },
+  "input_schema": {
+    "type": "object",
+    "properties": {},
+    "required": []
+  },
+  "output_schema": {
+    "type": "object",
+    "properties": {
+      "result": {
+        "type": "string",
+        "description": "执行结果"
+      }
+    },
+    "required": [
+      "result"
+    ]
+  },
+  "steps": [
+    {
+      "tool": "read_file",
+      "args": {}
+    }
+  ]
+}

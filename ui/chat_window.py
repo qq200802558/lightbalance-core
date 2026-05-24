@@ -1,0 +1,1958 @@
+"""轻衡系统 - 桌面聊天界面（增强版）
+包含实时数据流转可视化、配置面板和优化的对话排版
+"""
+
+import sys
+import os
+import json
+from datetime import datetime
+
+from PySide6.QtWidgets import (
+    QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, 
+    QTextEdit, QLineEdit, QPushButton, QLabel, QMessageBox,
+    QSplitter, QFrame, QComboBox, QSpinBox,
+    QCheckBox, QDialog, QGroupBox, QSlider,
+    QProgressBar, QStatusBar, QToolButton, QToolBar, 
+    QTabWidget, QTreeWidget, QTreeWidgetItem, QColorDialog
+)
+from PySide6.QtCore import Qt, QThread, Signal, Slot, QSettings, QTimer, QPointF, QRectF
+from PySide6.QtGui import (QIcon, QTextCursor, QColor, QAction, QTextBlockFormat,
+                           QPainter, QPen, QBrush, QLinearGradient, QRadialGradient,
+                           QFont)
+
+# 添加路径
+ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT_DIR)
+
+from core.five_elements import FiveElementsAgent
+from config import load_config
+
+
+class ChatWorker(QThread):
+    """聊天工作线程"""
+    message_received = Signal(dict)
+    content_ready = Signal(str)
+    prompt_built = Signal(list)
+    status_update = Signal(dict)
+    error_occurred = Signal(str)
+
+    def __init__(self, agent):
+        super().__init__()
+        self._agent = agent
+        self._running = False
+        self._current_input = ""
+
+    def set_input(self, text):
+        self._current_input = text
+
+    def run(self):
+        self._running = True
+        while self._running:
+            if self._current_input:
+                try:
+                    status = self._agent.get_status()
+                    self.status_update.emit(status)
+                    
+                    # 内容就绪时立即发射信号，不等归档完成
+                    result = self._agent.chat(
+                        self._current_input,
+                        on_content_ready=lambda text: self.content_ready.emit(text),
+                        on_prompt_built=lambda msgs: self.prompt_built.emit(msgs)
+                    )
+                    self.message_received.emit(result)
+                    
+                    status = self._agent.get_status()
+                    self.status_update.emit(status)
+                    
+                except Exception as e:
+                    self.error_occurred.emit(str(e))
+                finally:
+                    self._current_input = ""
+            
+            self.msleep(100)
+
+    def stop(self):
+        self._running = False
+
+
+class FlowPipelineWidget(QWidget):
+    """实时数据流管道可视化——动画粒子在五层间流动"""
+
+    LAYER_NAMES = ["输入层", "中枢层", "执行层", "输出层", "归档层"]
+    LAYER_COLORS = ["#42a5f5", "#ab47bc", "#ff7043", "#66bb6a", "#ef5350"]
+    LAYER_ICONS = ["📥", "🧠", "⚡", "💬", "📦"]
+
+    STATE_IDLE = 0
+    STATE_FLOWING = 1
+    STATE_COMPLETE = 2
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setFixedHeight(130)
+        self.setMinimumWidth(500)
+
+        self._state = self.STATE_IDLE
+        self._active_step = -1
+        self._completed_steps = set()
+        self._anim_progress = 0.0
+        self._descriptions = [""] * 5
+        self._data_previews = [""] * 5
+        self._overall_status = "⏳ 等待输入..."
+        self._progress_pct = 0
+
+        self._timer = QTimer(self)
+        self._timer.timeout.connect(self._tick)
+        self._timer.setInterval(30)
+
+        self._stage_timer = QTimer(self)
+        self._stage_timer.timeout.connect(self._advance_stage)
+        self._stage_timer.setInterval(600)
+
+        self._flow_start_time = 0
+
+    def start_flow(self, user_text: str):
+        """开始数据流——输入层立即亮起，后续逐层推进"""
+        self._state = self.STATE_FLOWING
+        self._active_step = 0
+        self._completed_steps = set()
+        self._anim_progress = 0.0
+        self._descriptions = ["接收用户输入", "", "", "", ""]
+        preview = user_text[:45] + "..." if len(user_text) > 45 else user_text
+        self._data_previews = [preview, "", "", "", ""]
+        self._overall_status = "📥 输入层 · 感知用户输入"
+        self._progress_pct = 5
+        self._flow_start_time = 0
+        self._timer.start()
+        self._stage_timer.start()
+        self.update()
+
+    def set_stage(self, index: int, description: str, data_preview: str = ""):
+        """手动设置某一层的状态（从外部接收真实数据）"""
+        if 0 <= index < 5:
+            self._descriptions[index] = description
+            self._data_previews[index] = data_preview[:50] if data_preview else ""
+            if index > self._active_step:
+                self._active_step = index
+            self._completed_steps.add(index)
+            self._progress_pct = min(100, (len(self._completed_steps) / 5) * 100)
+            self._overall_status = f"{self.LAYER_ICONS[index]} {self.LAYER_NAMES[index]} · {description}"
+            if self._state == self.STATE_FLOWING and len(self._completed_steps) >= 5:
+                self._state = self.STATE_COMPLETE
+                self._overall_status = "✅ 闭环完成 · 记忆回流就绪"
+                self._progress_pct = 100
+                self._stage_timer.stop()
+            self.update()
+
+    def complete_flow(self, output_text: str = ""):
+        """完成闭环——归档层亮起，切换为完成状态"""
+        self._completed_steps.add(4)
+        self._active_step = 4
+        self._progress_pct = 100
+        preview = output_text[:45] + "..." if len(output_text) > 45 else output_text
+        self._descriptions[4] = "归档闭环记录"
+        self._data_previews[4] = preview if output_text else "状态已归档"
+
+        self._state = self.STATE_COMPLETE
+        self._overall_status = "✅ 闭环完成 · 记忆回流就绪"
+        self._stage_timer.stop()
+        self.update()
+
+        QTimer.singleShot(3000, self._to_idle)
+
+    def reset(self):
+        """重置为闲置状态"""
+        self._state = self.STATE_IDLE
+        self._active_step = -1
+        self._completed_steps = set()
+        self._anim_progress = 0.0
+        self._descriptions = [""] * 5
+        self._data_previews = [""] * 5
+        self._overall_status = "⏳ 等待输入..."
+        self._progress_pct = 0
+        self._timer.stop()
+        self._stage_timer.stop()
+        self.update()
+
+    def _to_idle(self):
+        self.reset()
+
+    def _tick(self):
+        """每帧更新——驱动粒子动画"""
+        if self._state == self.STATE_FLOWING:
+            self._anim_progress += 0.04
+            if self._anim_progress >= 1.0:
+                self._anim_progress = 0.0
+        self.update()
+
+    def _advance_stage(self):
+        """定时推进到下一阶段（当外部信号未及时到达时作为后备）"""
+        if self._state != self.STATE_FLOWING:
+            self._stage_timer.stop()
+            return
+
+        next_step = self._active_step + 1
+        if next_step < 5 and next_step not in self._completed_steps:
+            self._active_step = next_step
+            self._completed_steps.add(next_step)
+            self._descriptions[next_step] = self._descriptions[next_step] or "处理中..."
+            self._progress_pct = min(100, (len(self._completed_steps) / 5) * 100)
+            stage_labels = [
+                "解析语义特征",
+                "因果决策分析",
+                "调用推理引擎",
+                "生成回复文本",
+                "持久化存储"
+            ]
+            if not self._data_previews[next_step]:
+                self._descriptions[next_step] = stage_labels[next_step]
+            self._overall_status = f"{self.LAYER_ICONS[next_step]} {self.LAYER_NAMES[next_step]} · {self._descriptions[next_step]}"
+            self.update()
+
+        if len(self._completed_steps) >= 5:
+            self._state = self.STATE_COMPLETE
+            self._overall_status = "✅ 闭环完成 · 记忆回流就绪"
+            self._progress_pct = 100
+            self._stage_timer.stop()
+            QTimer.singleShot(3000, self._to_idle)
+            self.update()
+
+    def paintEvent(self, event):
+        """用 QPainter 绘制管道可视化"""
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+
+        w = self.width()
+        margin_x = 30
+        node_w = 72
+        node_h = 36
+        gap = (w - 2 * margin_x - 5 * node_w) / 4
+        y_center = 38
+
+        node_positions = []
+        for i in range(5):
+            x = margin_x + i * (node_w + gap)
+            node_positions.append((x, y_center))
+
+        # ── 1. 绘制连接线 ──
+        for i in range(4):
+            x1 = node_positions[i][0] + node_w
+            y1 = y_center + node_h // 2
+            x2 = node_positions[i + 1][0]
+            y2 = y_center + node_h // 2
+
+            if i in self._completed_steps:
+                p.setPen(QPen(QColor("#66bb6a"), 2.5))
+            elif i == self._active_step and i < 5:
+                glow = int(180 + 75 * abs(self._anim_progress - 0.5) * 2)
+                p.setPen(QPen(QColor(100, 180, 255, glow), 2.5))
+            else:
+                p.setPen(QPen(QColor("#e0e0e0"), 1.5))
+            p.drawLine(x1, y1, x2, y2)
+
+        # ── 2. 绘制节点 ──
+        for i, (nx, ny) in enumerate(node_positions):
+            rect = QRectF(nx, ny, node_w, node_h)
+            base_color = QColor(self.LAYER_COLORS[i])
+
+            if i in self._completed_steps:
+                color = base_color
+                border_color = base_color.darker(120)
+            elif i == self._active_step:
+                glow = int(200 + 55 * (0.5 + 0.5 * self._anim_progress))
+                color = QColor(66, 165, 245, glow)
+                border_color = QColor(66, 165, 245)
+            else:
+                color = QColor("#f5f5f5")
+                border_color = QColor("#e0e0e0")
+
+            p.setPen(QPen(border_color, 1.5))
+            p.setBrush(QBrush(color))
+            p.drawRoundedRect(rect, 8, 8)
+
+            # 节点文字
+            p.setPen(Qt.white if i in self._completed_steps or i == self._active_step else QColor("#666"))
+            font = p.font()
+            font.setPointSize(9)
+            font.setBold(True)
+            p.setFont(font)
+            p.drawText(QRectF(nx, ny, node_w, node_h), Qt.AlignCenter, self.LAYER_NAMES[i])
+
+            # 已完成节点的勾
+            if i in self._completed_steps:
+                p.setPen(QPen(QColor("#fff"), 2))
+                cx = nx + node_w - 12
+                cy = ny + 6
+                p.drawLine(QPointF(cx - 4, cy), QPointF(cx, cy + 4))
+                p.drawLine(QPointF(cx, cy + 4), QPointF(cx + 6, cy - 3))
+
+        # ── 3. 绘制流动粒子 ──
+        if self._state == self.STATE_FLOWING and 0 <= self._active_step < 4:
+            src = node_positions[self._active_step]
+            dst = node_positions[self._active_step + 1]
+            sx = src[0] + node_w
+            sy = src[1] + node_h // 2
+            dx = dst[0]
+            dy = dst[1] + node_h // 2
+
+            t = self._anim_progress
+            px = sx + (dx - sx) * t
+            py = sy + (dy - sy) * t
+
+            # 粒子发光
+            grad = QRadialGradient(px, py, 10)
+            grad.setColorAt(0, QColor(100, 200, 255, 220))
+            grad.setColorAt(0.5, QColor(66, 165, 245, 140))
+            grad.setColorAt(1, QColor(66, 165, 245, 0))
+            p.setBrush(QBrush(grad))
+            p.setPen(Qt.NoPen)
+            p.drawEllipse(QPointF(px, py), 10, 10)
+
+            # 粒子核心
+            p.setBrush(QBrush(QColor("#ffffff")))
+            p.drawEllipse(QPointF(px, py), 3.5, 3.5)
+
+        # ── 4. 绘制状态文字 ──
+        p.setPen(QColor("#555"))
+        font = p.font()
+        font.setPointSize(9)
+        font.setBold(False)
+        p.setFont(font)
+        p.drawText(QRectF(margin_x - 10, y_center + node_h + 8, w - 2 * margin_x, 20),
+                   Qt.AlignLeft, self._overall_status)
+
+        # ── 5. 绘制进度条 ──
+        bar_y = y_center + node_h + 32
+        bar_h = 6
+        bar_w = w - 2 * margin_x
+        bar_x = margin_x
+
+        p.setPen(Qt.NoPen)
+        p.setBrush(QBrush(QColor("#e8e8e8")))
+        p.drawRoundedRect(bar_x, bar_y, bar_w, bar_h, 3, 3)
+
+        if self._progress_pct > 0:
+            fill_w = bar_w * (self._progress_pct / 100)
+            grad_fill = QLinearGradient(bar_x, 0, bar_x + fill_w, 0)
+            grad_fill.setColorAt(0, QColor("#42a5f5"))
+            grad_fill.setColorAt(0.5, QColor("#ab47bc"))
+            grad_fill.setColorAt(1, QColor("#66bb6a"))
+            p.setBrush(QBrush(grad_fill))
+            p.drawRoundedRect(QRectF(bar_x, bar_y, fill_w, bar_h), 3, 3)
+
+        # 进度文字
+        p.setPen(QColor("#999"))
+        font = p.font()
+        font.setPointSize(8)
+        p.setFont(font)
+        p.drawText(QRectF(bar_x + bar_w - 50, bar_y - 16, 50, 14),
+                   Qt.AlignRight, f"{self._progress_pct}%")
+
+        # ── 6. 回流箭头（完成后显示） ──
+        if self._state == self.STATE_COMPLETE:
+            p.setPen(QPen(QColor("#0288d1"), 1.5))
+            font.setPointSize(8)
+            font.setBold(False)
+            p.setFont(font)
+            rx = node_positions[4][0] + node_w // 2
+            ry = y_center - 18
+            p.drawText(QRectF(rx - 60, ry - 12, 120, 20), Qt.AlignCenter, "↻ 记忆回流")
+            # 回流小箭头
+            arrow_x = node_positions[4][0] + node_w + 6
+            arrow_y = y_center + node_h // 2
+            p.setPen(QPen(QColor("#0288d1"), 1.5))
+            p.drawLine(QPointF(arrow_x, arrow_y), QPointF(arrow_x + 10, arrow_y - 6))
+            p.drawLine(QPointF(arrow_x, arrow_y), QPointF(arrow_x + 10, arrow_y + 6))
+
+        p.end()
+
+
+class ConfigPanel(QDialog):
+    """配置面板"""
+    
+    settings_changed = Signal(dict)
+    model_config_changed = Signal()
+    
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("设置")
+        self.setFixedSize(450, 600)
+        
+        self._settings = QSettings("LightBalance", "Chat")
+        self._api_keys = {}
+        self._load_api_keys()
+        self._setup_ui()
+        
+    def _load_api_keys(self):
+        """加载API密钥"""
+        import os
+        from config import SECRET_KEYS_FILE
+        
+        if os.path.exists(SECRET_KEYS_FILE):
+            try:
+                with open(SECRET_KEYS_FILE, 'r', encoding='utf-8') as f:
+                    self._api_keys = json.load(f)
+            except:
+                self._api_keys = {}
+        else:
+            self._api_keys = {}
+    
+    def _save_api_keys(self):
+        """保存API密钥"""
+        import os
+        from config import SECRET_KEYS_FILE
+        
+        os.makedirs(os.path.dirname(SECRET_KEYS_FILE), exist_ok=True)
+        with open(SECRET_KEYS_FILE, 'w', encoding='utf-8') as f:
+            json.dump(self._api_keys, f, ensure_ascii=False, indent=2)
+        
+        # 重新加载配置
+        from config import load_config
+        load_config()
+        
+    def _setup_ui(self):
+        layout = QVBoxLayout()
+        self.setLayout(layout)
+        
+        # 模型配置
+        model_group = QGroupBox("模型配置")
+        model_layout = QVBoxLayout(model_group)
+        
+        # 模型提供商选择
+        provider_row = QHBoxLayout()
+        provider_row.addWidget(QLabel("模型提供商:"))
+        self._provider_combo = QComboBox()
+        self._provider_combo.addItems(["DeepSeek", "Qwen", "GLM"])
+        self._provider_combo.setCurrentText(self._api_keys.get("default_provider", "DeepSeek"))
+        self._provider_combo.currentTextChanged.connect(self._on_provider_changed)
+        provider_row.addWidget(self._provider_combo)
+        model_layout.addLayout(provider_row)
+        
+        # 模型地址
+        base_url_row = QHBoxLayout()
+        base_url_row.addWidget(QLabel("模型地址:"))
+        self._base_url_edit = QLineEdit()
+        self._base_url_edit.setPlaceholderText("输入模型API地址")
+        self._base_url_edit.setStyleSheet("QLineEdit { min-width: 250px; }")
+        base_url_row.addWidget(self._base_url_edit)
+        model_layout.addLayout(base_url_row)
+        
+        # 模型型号选择
+        model_row = QHBoxLayout()
+        model_row.addWidget(QLabel("模型型号:"))
+        self._model_combo = QComboBox()
+        self._model_combo.setStyleSheet("QComboBox { min-width: 200px; }")
+        model_row.addWidget(self._model_combo)
+        model_layout.addLayout(model_row)
+        
+        # API密钥
+        api_key_row = QHBoxLayout()
+        api_key_row.addWidget(QLabel("API Key:"))
+        self._api_key_edit = QLineEdit()
+        self._api_key_edit.setPlaceholderText("输入API密钥")
+        self._api_key_edit.setEchoMode(QLineEdit.Password)
+        self._api_key_edit.setStyleSheet("QLineEdit { min-width: 250px; }")
+        api_key_row.addWidget(self._api_key_edit)
+        model_layout.addLayout(api_key_row)
+        
+        # 提示信息
+        hint_label = QLabel("""<font size="1" color="#666">
+            <p><b>获取 API Key：</b></p>
+            <p>DeepSeek: https://platform.deepseek.com/</p>
+            <p>Qwen: https://dashscope.aliyun.com/</p>
+            <p>GLM: https://open.bigmodel.cn/</p>
+        </font>""")
+        model_layout.addWidget(hint_label)
+        
+        layout.addWidget(model_group)
+        
+        # 字体设置
+        self._setup_font_settings(layout)
+        
+        # 主题设置
+        self._setup_theme_settings(layout)
+        
+        # 行为设置
+        self._setup_behavior_settings(layout)
+        
+        # 按钮
+        self._setup_buttons(layout)
+        
+        # 初始化模型配置
+        self._init_model_config()
+        
+    def _init_model_config(self):
+        """初始化模型配置"""
+        provider = self._provider_combo.currentText()
+        
+        # 设置默认地址和模型列表
+        model_info = {
+            "DeepSeek": {
+                "url": "https://api.deepseek.com",
+                "models": ["deepseek-v4-flash", "deepseek-v4-pro", "deepseek-chat (将于2026/07/24弃用)", "deepseek-reasoner (将于2026/07/24弃用)"]
+            },
+            "Qwen": {
+                "url": "https://dashscope.aliyuncs.com/api/text",
+                "models": ["qwen-turbo", "qwen-plus", "qwen-max", "qwen2-7b-instruct"]
+            },
+            "GLM": {
+                "url": "https://open.bigmodel.cn/api/paas/v4",
+                "models": ["glm-4", "glm-4v", "glm-3-turbo", "glm-3-5-turbo"]
+            }
+        }
+        
+        info = model_info.get(provider, model_info["DeepSeek"])
+        
+        # 设置地址
+        saved_url = self._api_keys.get(f"{provider.lower()}_base_url", info["url"])
+        self._base_url_edit.setText(saved_url)
+        
+        # 设置模型列表
+        self._model_combo.clear()
+        self._model_combo.addItems(info["models"])
+        
+        # 设置选中的模型
+        saved_model = self._api_keys.get(f"{provider.lower()}_model", info["models"][0])
+        if saved_model in info["models"]:
+            self._model_combo.setCurrentText(saved_model)
+        
+        # 设置API密钥
+        saved_key = self._api_keys.get(f"{provider.lower()}_api_key", "")
+        self._api_key_edit.setText(saved_key)
+    
+    def _on_provider_changed(self, provider):
+        """切换模型提供商时更新配置"""
+        self._init_model_config()
+        
+    # 字体设置
+    def _setup_font_settings(self, layout):
+        font_group = QGroupBox("字体设置")
+        font_layout = QVBoxLayout(font_group)
+        
+        font_row = QHBoxLayout()
+        font_row.addWidget(QLabel("消息字体大小:"))
+        self._font_size_spin = QSpinBox()
+        self._font_size_spin.setRange(10, 20)
+        self._font_size_spin.setValue(self._settings.value("font_size", 14, int))
+        font_row.addWidget(self._font_size_spin)
+        font_layout.addLayout(font_row)
+        
+        layout.addWidget(font_group)
+    
+    # 主题设置
+    def _setup_theme_settings(self, layout):
+        theme_group = QGroupBox("主题设置")
+        theme_layout = QVBoxLayout(theme_group)
+        
+        theme_row = QHBoxLayout()
+        theme_row.addWidget(QLabel("主题:"))
+        self._theme_combo = QComboBox()
+        self._theme_combo.addItems(["浅色", "深色"])
+        self._theme_combo.setCurrentText(self._settings.value("theme", "浅色"))
+        theme_row.addWidget(self._theme_combo)
+        theme_layout.addLayout(theme_row)
+        
+        # 用户气泡背景色
+        user_color_row = QHBoxLayout()
+        user_color_row.addWidget(QLabel("用户气泡:"))
+        self._user_color = self._settings.value("user_color", "#03a9f4")
+        self._user_color_label = QLabel()
+        self._user_color_label.setFixedSize(40, 24)
+        self._user_color_label.setStyleSheet(f"background-color: {self._user_color}; border: 1px solid #ccc; border-radius: 4px;")
+        user_color_row.addWidget(self._user_color_label)
+        self._user_color_btn = QPushButton("背景")
+        self._user_color_btn.clicked.connect(self._choose_user_color)
+        user_color_row.addWidget(self._user_color_btn)
+        # 用户字体颜色
+        self._user_text_color = self._settings.value("user_text_color", "#ffffff")
+        self._user_text_color_label = QLabel()
+        self._user_text_color_label.setFixedSize(40, 24)
+        self._user_text_color_label.setStyleSheet(f"background-color: {self._user_text_color}; border: 1px solid #ccc; border-radius: 4px;")
+        user_color_row.addWidget(self._user_text_color_label)
+        self._user_text_color_btn = QPushButton("字体")
+        self._user_text_color_btn.clicked.connect(self._choose_user_text_color)
+        user_color_row.addWidget(self._user_text_color_btn)
+        user_color_row.addStretch()
+        theme_layout.addLayout(user_color_row)
+        
+        # 助手气泡颜色
+        assistant_color_row = QHBoxLayout()
+        assistant_color_row.addWidget(QLabel("助手气泡:"))
+        self._assistant_color = self._settings.value("assistant_color", "#9c27b0")
+        self._assistant_color_label = QLabel()
+        self._assistant_color_label.setFixedSize(40, 24)
+        self._assistant_color_label.setStyleSheet(f"background-color: {self._assistant_color}; border: 1px solid #ccc; border-radius: 4px;")
+        assistant_color_row.addWidget(self._assistant_color_label)
+        self._assistant_color_btn = QPushButton("背景")
+        self._assistant_color_btn.clicked.connect(self._choose_assistant_color)
+        assistant_color_row.addWidget(self._assistant_color_btn)
+        # 助手字体颜色
+        self._assistant_text_color = self._settings.value("assistant_text_color", "#333333")
+        self._assistant_text_color_label = QLabel()
+        self._assistant_text_color_label.setFixedSize(40, 24)
+        self._assistant_text_color_label.setStyleSheet(f"background-color: {self._assistant_text_color}; border: 1px solid #ccc; border-radius: 4px;")
+        assistant_color_row.addWidget(self._assistant_text_color_label)
+        self._assistant_text_color_btn = QPushButton("字体")
+        self._assistant_text_color_btn.clicked.connect(self._choose_assistant_text_color)
+        assistant_color_row.addWidget(self._assistant_text_color_btn)
+        assistant_color_row.addStretch()
+        theme_layout.addLayout(assistant_color_row)
+        
+        layout.addWidget(theme_group)
+    
+    # 行为设置
+    def _setup_behavior_settings(self, layout):
+        behavior_group = QGroupBox("行为设置")
+        behavior_layout = QVBoxLayout(behavior_group)
+        
+        self._auto_scroll = QCheckBox("自动滚动到最新消息")
+        self._auto_scroll.setChecked(self._settings.value("auto_scroll", True, bool))
+        behavior_layout.addWidget(self._auto_scroll)
+        
+        self._show_timestamp = QCheckBox("显示消息时间戳")
+        self._show_timestamp.setChecked(self._settings.value("show_timestamp", True, bool))
+        behavior_layout.addWidget(self._show_timestamp)
+        
+        self._show_avatars = QCheckBox("显示头像")
+        self._show_avatars.setChecked(self._settings.value("show_avatars", True, bool))
+        behavior_layout.addWidget(self._show_avatars)
+        
+        layout.addWidget(behavior_group)
+    
+    # 按钮
+    def _setup_buttons(self, layout):
+        btn_layout = QHBoxLayout()
+        btn_layout.addStretch()
+        
+        save_btn = QPushButton("保存")
+        save_btn.clicked.connect(self._save_settings)
+        btn_layout.addWidget(save_btn)
+        
+        reset_btn = QPushButton("重置")
+        reset_btn.clicked.connect(self._reset_settings)
+        btn_layout.addWidget(reset_btn)
+        
+        layout.addLayout(btn_layout)
+        
+    def _choose_user_color(self):
+        color = QColorDialog.getColor(QColor(self._user_color), self)
+        if color.isValid():
+            self._user_color = color.name()
+            self._user_color_label.setStyleSheet(f"background-color: {self._user_color}; border: 1px solid #ccc; border-radius: 4px;")
+    
+    def _choose_user_text_color(self):
+        color = QColorDialog.getColor(QColor(self._user_text_color), self)
+        if color.isValid():
+            self._user_text_color = color.name()
+            self._user_text_color_label.setStyleSheet(f"background-color: {self._user_text_color}; border: 1px solid #ccc; border-radius: 4px;")
+    
+    def _choose_assistant_color(self):
+        color = QColorDialog.getColor(QColor(self._assistant_color), self)
+        if color.isValid():
+            self._assistant_color = color.name()
+            self._assistant_color_label.setStyleSheet(f"background-color: {self._assistant_color}; border: 1px solid #ccc; border-radius: 4px;")
+    
+    def _choose_assistant_text_color(self):
+        color = QColorDialog.getColor(QColor(self._assistant_text_color), self)
+        if color.isValid():
+            self._assistant_text_color = color.name()
+            self._assistant_text_color_label.setStyleSheet(f"background-color: {self._assistant_text_color}; border: 1px solid #ccc; border-radius: 4px;")
+    
+    def _save_settings(self):
+        # 保存界面设置
+        self._settings.setValue("font_size", self._font_size_spin.value())
+        self._settings.setValue("theme", self._theme_combo.currentText())
+        self._settings.setValue("user_color", self._user_color)
+        self._settings.setValue("user_text_color", self._user_text_color)
+        self._settings.setValue("assistant_color", self._assistant_color)
+        self._settings.setValue("assistant_text_color", self._assistant_text_color)
+        self._settings.setValue("auto_scroll", self._auto_scroll.isChecked())
+        self._settings.setValue("show_timestamp", self._show_timestamp.isChecked())
+        self._settings.setValue("show_avatars", self._show_avatars.isChecked())
+        
+        # 保存模型配置
+        provider = self._provider_combo.currentText().lower()
+        self._api_keys["default_provider"] = self._provider_combo.currentText()
+        self._api_keys[f"{provider}_base_url"] = self._base_url_edit.text()
+        self._api_keys[f"{provider}_model"] = self._model_combo.currentText()
+        self._api_keys[f"{provider}_api_key"] = self._api_key_edit.text()
+        self._save_api_keys()
+        
+        settings = {
+            "font_size": self._font_size_spin.value(),
+            "theme": self._theme_combo.currentText(),
+            "user_color": self._user_color,
+            "user_text_color": self._user_text_color,
+            "assistant_color": self._assistant_color,
+            "assistant_text_color": self._assistant_text_color,
+            "auto_scroll": self._auto_scroll.isChecked(),
+            "show_timestamp": self._show_timestamp.isChecked(),
+            "show_avatars": self._show_avatars.isChecked()
+        }
+        self.settings_changed.emit(settings)
+        self.model_config_changed.emit()
+        
+        # 显示保存成功提示
+        QMessageBox.information(self, "保存成功", "设置已保存并立即生效！", QMessageBox.Ok)
+        self.close()  # 关闭对话框
+    
+    def _reset_settings(self):
+        self._font_size_spin.setValue(14)
+        self._theme_combo.setCurrentText("浅色")
+        self._user_color = "#03a9f4"
+        self._user_color_label.setStyleSheet("background-color: #03a9f4; border: 1px solid #ccc; border-radius: 4px;")
+        self._user_text_color = "#ffffff"
+        self._user_text_color_label.setStyleSheet("background-color: #ffffff; border: 1px solid #ccc; border-radius: 4px;")
+        self._assistant_color = "#9c27b0"
+        self._assistant_color_label.setStyleSheet("background-color: #9c27b0; border: 1px solid #ccc; border-radius: 4px;")
+        self._assistant_text_color = "#333333"
+        self._assistant_text_color_label.setStyleSheet("background-color: #333333; border: 1px solid #ccc; border-radius: 4px;")
+        self._auto_scroll.setChecked(True)
+        self._show_timestamp.setChecked(True)
+        self._show_avatars.setChecked(True)
+
+
+class ChatTextEdit(QTextEdit):
+    """支持右键复制菜单的聊天历史组件"""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._selected_messages = []
+        self._message_bounds = []
+
+    def setReadOnly(self, ro: bool):
+        super().setReadOnly(ro)
+
+    def contextMenuEvent(self, event):
+        menu = self.createStandardContextMenu()
+
+        menu.addSeparator()
+
+        copy_selected = menu.addAction("复制选中内容")
+        copy_selected.triggered.connect(self._copy_selected)
+
+        copy_all = menu.addAction("复制全部对话")
+        copy_all.triggered.connect(self._copy_all)
+
+        menu.exec_(event.globalPos())
+
+    def _copy_selected(self):
+        cursor = self.textCursor()
+        if cursor.hasSelection():
+            QApplication.clipboard().setText(cursor.selectedText())
+
+    def _copy_all(self):
+        QApplication.clipboard().setText(self.toPlainText())
+
+
+class ChatWindow(QMainWindow):
+    """主聊天窗口"""
+    
+    def __init__(self):
+        super().__init__()
+        self._agent = None
+        self._chat_worker = None
+        self._settings = QSettings("LightBalance", "Chat")
+        self._config = {
+            "font_size": self._settings.value("font_size", 14, int),
+            "theme": self._settings.value("theme", "浅色"),
+            "user_color": self._settings.value("user_color", "#03a9f4"),
+            "user_text_color": self._settings.value("user_text_color", "#ffffff"),
+            "assistant_color": self._settings.value("assistant_color", "#9c27b0"),
+            "assistant_text_color": self._settings.value("assistant_text_color", "#333333"),
+            "auto_scroll": self._settings.value("auto_scroll", True, bool),
+            "show_timestamp": self._settings.value("show_timestamp", True, bool),
+            "show_avatars": self._settings.value("show_avatars", True, bool)
+        }
+        
+        self._init_agent()
+        self._setup_ui()
+        self._start_worker()
+        
+    def _init_agent(self):
+        print("[INFO] 初始化五元素Agent...")
+        try:
+            config = load_config()
+            self._agent = FiveElementsAgent(config)
+            
+        except Exception as e:
+            print(f"[ERROR] 初始化失败: {e}")
+            self._agent = None
+    
+    def _setup_ui(self):
+        self.setWindowTitle("轻衡系统 · 五元素闭环神经系统")
+        self.setMinimumSize(1000, 600)
+        self.setGeometry(100, 100, 1100, 700)
+        
+        # 工具栏
+        toolbar = QToolBar()
+        toolbar.setMovable(False)
+        self.addToolBar(toolbar)
+        
+        self._config_btn = QToolButton()
+        self._config_btn.setIcon(QIcon.fromTheme("preferences-system"))
+        self._config_btn.setText("设置")
+        self._config_btn.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+        self._config_btn.setToolTip("设置 (F6)")
+        self._config_btn.clicked.connect(self._show_config)
+        toolbar.addWidget(self._config_btn)
+        
+        toolbar.addSeparator()
+        
+        # 添加菜单栏
+        menubar = self.menuBar()
+        
+        # 文件菜单
+        file_menu = menubar.addMenu("文件")
+        config_action = file_menu.addAction("设置...")
+        config_action.setShortcut("F6")
+        config_action.triggered.connect(self._show_config)
+        
+        file_menu.addSeparator()
+        
+        exit_action = file_menu.addAction("退出")
+        exit_action.setShortcut("Ctrl+Q")
+        exit_action.triggered.connect(self.close)
+        
+        self._clear_btn = QToolButton()
+        self._clear_btn.setIcon(QIcon.fromTheme("edit-clear"))
+        self._clear_btn.setToolTip("清空聊天")
+        self._clear_btn.clicked.connect(self._clear_chat)
+        toolbar.addWidget(self._clear_btn)
+        
+        # 主布局
+        central_widget = QWidget()
+        self.setCentralWidget(central_widget)
+        main_layout = QHBoxLayout(central_widget)
+        main_layout.setContentsMargins(8, 8, 8, 8)
+        main_layout.setSpacing(8)
+        
+        # 左侧：聊天区域
+        left_splitter = QSplitter(Qt.Vertical)
+        left_splitter.setStyleSheet("QSplitter::handle { background-color: #e0e0e0; }")
+        
+        # 聊天历史
+        self._chat_history = ChatTextEdit()
+        self._chat_history.setReadOnly(True)
+        self._update_chat_style()
+        left_splitter.addWidget(self._chat_history)
+        
+        # 输入区域
+        input_frame = QFrame()
+        input_frame.setStyleSheet("""
+            QFrame {
+                background-color: white;
+                border: 1px solid #e0e0e0;
+                border-radius: 8px;
+                padding: 8px;
+            }
+        """)
+        input_layout = QHBoxLayout(input_frame)
+        input_layout.setContentsMargins(8, 8, 8, 8)
+        
+        self._input_edit = QTextEdit()
+        self._input_edit.setPlaceholderText("输入消息...（支持多行文本，Ctrl+Enter 发送）")
+        self._input_edit.setMaximumHeight(120)
+        self._input_edit.setStyleSheet("""
+            QTextEdit {
+                border: 1px solid #e0e0e0;
+                border-radius: 6px;
+                padding: 10px 14px;
+                font-size: 14px;
+                background-color: #fafafa;
+            }
+            QTextEdit:focus {
+                border-color: #03a9f4;
+                background-color: white;
+            }
+        """)
+        input_layout.addWidget(self._input_edit)
+        
+        send_btn = QPushButton("发送")
+        send_btn.clicked.connect(self._send_message)
+        send_btn.setShortcut("Ctrl+Return")
+        send_btn.setStyleSheet("""
+            QPushButton {
+                background-color: #03a9f4;
+                color: white;
+                border: none;
+                padding: 10px 24px;
+                border-radius: 6px;
+                font-size: 14px;
+                font-weight: 500;
+            }
+            QPushButton:hover {
+                background-color: #0288d1;
+            }
+            QPushButton:pressed {
+                background-color: #0277bd;
+            }
+        """)
+        input_layout.addWidget(send_btn)
+        
+        left_splitter.addWidget(input_frame)
+        
+        # ── 实时数据流管道（始终可见，位于输入区下方） ──
+        self._pipeline = FlowPipelineWidget()
+        pipeline_container = QFrame()
+        pipeline_container.setStyleSheet("""
+            QFrame {
+                background-color: #ffffff;
+                border: 1px solid #e8e8e8;
+                border-radius: 8px;
+                margin: 4px 0;
+            }
+        """)
+        pipe_layout = QVBoxLayout(pipeline_container)
+        pipe_layout.setContentsMargins(8, 4, 8, 4)
+        pipe_layout.addWidget(self._pipeline)
+        left_splitter.addWidget(pipeline_container)
+        
+        left_splitter.setStretchFactor(0, 1)
+        left_splitter.setStretchFactor(1, 0)
+        left_splitter.setStretchFactor(2, 0)
+        
+        # 右侧：状态面板
+        right_frame = QFrame()
+        right_frame.setStyleSheet("""
+            QFrame {
+                background-color: #fafafa;
+                border-radius: 8px;
+                border: 1px solid #e0e0e0;
+            }
+        """)
+        right_layout = QVBoxLayout(right_frame)
+        right_layout.setContentsMargins(8, 8, 8, 8)
+        
+        # 标签页
+        tab_widget = QTabWidget()
+        right_layout.addWidget(tab_widget)
+        
+        # 状态信息
+        self._status_panel = StatusPanel()
+        tab_widget.addTab(self._status_panel, "系统状态")
+        
+        # 管道历史（简化的运行记录视图）
+        self._flow_history = QTextEdit()
+        self._flow_history.setReadOnly(True)
+        self._flow_history.setStyleSheet("font-size: 12px; color: #555;")
+        self._flow_history.setPlainText("实时数据流管道已移至聊天区域底部。\n每次消息发送时，动画粒子将在五层间流动。")
+        tab_widget.addTab(self._flow_history, "数据流")
+        
+        # 闭环统计
+        self._stats_widget = LoopStatisticsWidget()
+        tab_widget.addTab(self._stats_widget, "闭环统计")
+        
+        # Prompt 审查
+        self._prompt_inspector = PromptInspectorWidget()
+        tab_widget.addTab(self._prompt_inspector, "Prompt 审查")
+        
+        main_layout.addWidget(left_splitter)
+        main_layout.addWidget(right_frame)
+        main_layout.setStretch(0, 3)
+        main_layout.setStretch(1, 1)
+        
+        # 状态栏
+        self._status_bar = QStatusBar()
+        self.setStatusBar(self._status_bar)
+        self._status_bar.showMessage("系统就绪")
+        self._status_bar.setStyleSheet("QStatusBar { background-color: #f5f5f5; }")
+        
+        self._append_welcome_message()
+    
+    def _update_chat_style(self):
+        """更新聊天样式"""
+        font_size = self._config["font_size"]
+        theme = self._config["theme"]
+        
+        if theme == "深色":
+            bg_color = "#1a1a2e"
+            text_color = "#e0e0e0"
+        else:
+            bg_color = "#fafafa"
+            text_color = "#333"
+        
+        self._chat_history.setStyleSheet(f"""
+            QTextEdit {{
+                background-color: {bg_color};
+                border: none;
+                font-size: {font_size}px;
+                color: {text_color};
+                line-height: 1.6;
+                padding: 12px;
+            }}
+        """)
+    
+    def _show_config(self):
+        """显示配置面板"""
+        self._config_dialog = ConfigPanel(self)
+        self._config_dialog.settings_changed.connect(self._apply_settings)
+        self._config_dialog.model_config_changed.connect(self._on_model_config_changed)
+        self._config_dialog.show()
+    
+    def _apply_settings(self, settings):
+        """应用设置"""
+        self._config.update(settings)
+        self._update_chat_style()
+        
+        # 刷新聊天历史以显示新颜色
+        self._refresh_chat_history()
+        
+        self._status_bar.showMessage("设置已更新并立即生效")
+    
+    def _refresh_chat_history(self):
+        """刷新聊天历史以应用新样式"""
+        # 保存当前滚动位置
+        scrollbar = self._chat_history.verticalScrollBar()
+        scroll_pos = scrollbar.value()
+        max_scroll = scrollbar.maximum()
+        is_at_bottom = scroll_pos >= max_scroll - 10
+        
+        # 重新设置聊天样式
+        self._update_chat_style()
+        
+        # 如果之前在底部，滚动到底部
+        if is_at_bottom:
+            self._chat_history.ensureCursorVisible()
+    
+    def _on_model_config_changed(self):
+        """模型配置变更后重新初始化LLM"""
+        self._status_bar.showMessage("模型配置已更新，重启应用以生效")
+    
+    def _clear_chat(self):
+        """清空聊天历史"""
+        self._chat_history.clear()
+        self._append_welcome_message()
+    
+    def _append_welcome_message(self):
+        """添加欢迎消息"""
+        welcome = """<div style="text-align: center; padding: 20px; color: #757575;">
+            <h3 style="color: #9c27b0; margin-bottom: 10px;">轻衡系统 · 五元素闭环神经系统</h3>
+            <p style="font-size: 13px; line-height: 1.8;">
+                架构概览：<br>
+                <span style="font-family: monospace; font-size: 11px;">
+                    输入层 → 中枢层 → 执行层 → 输出层 → 归档层
+                </span>
+            </p>
+            <p style="font-size: 12px; margin-top: 10px; color: #9e9e9e;">
+                按 F6 打开设置 | 点击工具栏图标配置
+            </p>
+        </div>"""
+        self._chat_history.clear()
+        cursor = self._chat_history.textCursor()
+        cursor.movePosition(QTextCursor.Start)
+        cursor.insertHtml(welcome)
+        cursor.insertBlock()
+        fmt = QTextBlockFormat()
+        fmt.setAlignment(Qt.AlignLeft)
+        cursor.setBlockFormat(fmt)
+        self._chat_history.setTextCursor(cursor)
+    
+    def _start_worker(self):
+        if self._agent:
+            self._chat_worker = ChatWorker(self._agent)
+            self._chat_worker.message_received.connect(self._handle_message)
+            self._chat_worker.content_ready.connect(self._handle_content_ready)
+            self._chat_worker.prompt_built.connect(self._handle_prompt_built)
+            self._chat_worker.status_update.connect(self._handle_status_update)
+            self._chat_worker.error_occurred.connect(self._handle_error)
+            self._chat_worker.start()
+    
+    @Slot(str)
+    def _send_message(self):
+        text = self._input_edit.toPlainText().strip()
+        if not text or not self._chat_worker:
+            return
+        
+        # 检查是否是命令
+        if self._handle_command(text):
+            self._input_edit.clear()
+            return
+        
+        self._input_edit.clear()
+        self._append_message("用户", text)
+        self._status_bar.showMessage("处理中...")
+        self._pipeline.start_flow(text)
+        self._chat_worker.set_input(text)
+    
+    def _handle_command(self, text):
+        """处理命令触发——仅保留配置类命令，干活类统一走五元素闭环"""
+        command = text.strip().lower()
+        
+        # 密钥管理命令（系统配置，不走闭环）
+        if command.startswith("密钥") or command.startswith("key"):
+            self._handle_key_command(text)
+            return True
+        
+        # 自动化管理命令（系统配置，不走闭环）
+        elif command.startswith("自动") or command.startswith("auto"):
+            self._handle_auto_command(text)
+            return True
+        
+        return False
+    
+    def _handle_auto_command(self, text):
+        """处理自动化管理命令"""
+        parts = text.strip().split()
+        if len(parts) < 2:
+            self._show_auto_help()
+            return
+        
+        action = parts[1].lower()
+        
+        # 立即执行备份
+        if action == "备份" or action == "backup":
+            self._execute_auto_task("auto_backup")
+        
+        # 立即执行上传或设置定时
+        elif action == "上传" or action == "upload":
+            if len(parts) > 2:
+                try:
+                    interval = int(parts[2])
+                    self._enable_auto_upload(interval)
+                    return
+                except ValueError:
+                    pass
+            self._execute_auto_task("auto_upload")
+        
+        # 立即执行总结或设置定时
+        elif action == "总结" or action == "summary":
+            if len(parts) > 2:
+                try:
+                    interval = int(parts[2])
+                    self._enable_auto_summary(interval)
+                    return
+                except ValueError:
+                    pass
+            self._execute_auto_task("auto_summary")
+        
+        # 禁用定时上传
+        elif action == "停止上传" or action == "stopupload":
+            self._disable_auto_upload()
+        
+        # 禁用定时总结
+        elif action == "停止总结" or action == "stopsummary":
+            self._disable_auto_summary()
+        
+        # 立即执行清理或设置定时
+        elif action == "清理" or action == "cleanup":
+            if len(parts) > 2:
+                try:
+                    interval = int(parts[2])
+                    self._enable_auto_cleanup(interval)
+                    return
+                except ValueError:
+                    pass
+            self._execute_auto_task("auto_cleanup")
+        
+        # 禁用定时清理
+        elif action == "停止清理" or action == "stopcleanup":
+            self._disable_auto_cleanup()
+        
+        # 查看自动化状态
+        elif action == "状态" or action == "status":
+            self._show_auto_status()
+        
+        # 列出任务
+        elif action == "任务" or action == "tasks":
+            self._list_auto_tasks()
+        
+        # 执行指定任务
+        elif action == "执行" or action == "run":
+            if len(parts) > 2:
+                task_id = parts[2]
+                self._execute_auto_task(task_id)
+            else:
+                self._append_message("系统", "❌ 请指定任务ID")
+        
+        # 帮助
+        elif action == "帮助" or action == "help":
+            self._show_auto_help()
+        
+        else:
+            self._show_auto_help()
+    
+    def _enable_auto_upload(self, interval_hours):
+        """启用自动上传"""
+        if self._agent and hasattr(self._agent, 'enable_auto_upload'):
+            result = self._agent.enable_auto_upload(interval_hours)
+            self._append_message("系统", f"✅ {result.get('message', '操作成功')}")
+        else:
+            self._append_message("系统", "❌ 无法启用自动上传")
+    
+    def _disable_auto_upload(self):
+        """禁用自动上传"""
+        if self._agent and hasattr(self._agent, 'disable_auto_upload'):
+            result = self._agent.disable_auto_upload()
+            self._append_message("系统", f"✅ {result.get('message', '操作成功')}")
+        else:
+            self._append_message("系统", "❌ 无法禁用自动上传")
+    
+    def _enable_auto_summary(self, interval_hours):
+        """启用自动总结"""
+        if self._agent and hasattr(self._agent, 'enable_auto_summary'):
+            result = self._agent.enable_auto_summary(interval_hours)
+            self._append_message("系统", f"✅ {result.get('message', '操作成功')}")
+        else:
+            self._append_message("系统", "❌ 无法启用自动总结")
+    
+    def _disable_auto_summary(self):
+        """禁用自动总结"""
+        if self._agent and hasattr(self._agent, 'disable_auto_summary'):
+            result = self._agent.disable_auto_summary()
+            self._append_message("系统", f"✅ {result.get('message', '操作成功')}")
+        else:
+            self._append_message("系统", "❌ 无法禁用自动总结")
+    
+    def _enable_auto_cleanup(self, interval_hours):
+        """启用自动清理"""
+        if self._agent and hasattr(self._agent, 'enable_auto_cleanup'):
+            result = self._agent.enable_auto_cleanup(interval_hours)
+            self._append_message("系统", f"✅ {result.get('message', '操作成功')}")
+        else:
+            self._append_message("系统", "❌ 无法启用自动清理")
+    
+    def _disable_auto_cleanup(self):
+        """禁用自动清理"""
+        if self._agent and hasattr(self._agent, 'disable_auto_cleanup'):
+            result = self._agent.disable_auto_cleanup()
+            self._append_message("系统", f"✅ {result.get('message', '操作成功')}")
+        else:
+            self._append_message("系统", "❌ 无法禁用自动清理")
+    
+    def _show_auto_status(self):
+        """显示自动化状态"""
+        if self._agent and hasattr(self._agent, 'get_automation_status'):
+            status = self._agent.get_automation_status()
+            
+            config = status.get('config', {})
+            status_text = "<strong>自动化状态:</strong><br><ul>"
+            status_text += f"<li>自动上传: {'✅ 已启用' if config.get('auto_upload_enabled') else '❌ 已禁用'}"
+            if config.get('auto_upload_interval_hours'):
+                status_text += f" (间隔: {config['auto_upload_interval_hours']} 小时)"
+            status_text += "</li>"
+            
+            status_text += f"<li>自动总结: {'✅ 已启用' if config.get('auto_summary_enabled') else '❌ 已禁用'}"
+            if config.get('auto_summary_interval_hours'):
+                status_text += f" (间隔: {config['auto_summary_interval_hours']} 小时)"
+            status_text += "</li>"
+            
+            status_text += f"<li>自动备份: {'✅ 已启用' if config.get('auto_backup_enabled') else '❌ 已禁用'}"
+            if config.get('auto_backup_interval_hours'):
+                status_text += f" (间隔: {config['auto_backup_interval_hours']} 小时)"
+            status_text += "</li>"
+            
+            status_text += f"<li>自动清理: {'✅ 已启用' if config.get('auto_cleanup_enabled', True) else '❌ 已禁用'}"
+            if config.get('auto_cleanup_interval_hours'):
+                status_text += f" (间隔: {config['auto_cleanup_interval_hours']} 小时)"
+            status_text += "</li>"
+            
+            status_text += "</ul>"
+            self._append_message("系统", status_text)
+        else:
+            self._append_message("系统", "❌ 无法获取自动化状态")
+    
+    def _list_auto_tasks(self):
+        """列出自动化任务"""
+        if self._agent and hasattr(self._agent, 'list_automation_tasks'):
+            tasks = self._agent.list_automation_tasks()
+            
+            if tasks:
+                status_text = "<strong>自动化任务列表:</strong><br><ul>"
+                for task in tasks:
+                    status_text += f"<li><strong>{task['task_id']}</strong>: "
+                    status_text += f"{'✅ 运行中' if task['enabled'] else '❌ 已禁用'}"
+                    status_text += f" (间隔: {task['interval_seconds']} 秒)"
+                    if task['last_run']:
+                        status_text += f" | 上次运行: {task['last_run']}"
+                    status_text += "</li>"
+                status_text += "</ul>"
+            else:
+                status_text = "<strong>自动化任务列表:</strong><br><p>暂无任务</p>"
+            
+            self._append_message("系统", status_text)
+        else:
+            self._append_message("系统", "❌ 无法获取任务列表")
+    
+    def _execute_auto_task(self, task_id):
+        """执行自动化任务"""
+        if self._agent and hasattr(self._agent, 'execute_automation_task'):
+            result = self._agent.execute_automation_task(task_id)
+            self._append_message("系统", f"✅ {result.get('message', '任务已执行')}")
+        else:
+            self._append_message("系统", "❌ 无法执行任务")
+    
+    def _show_auto_help(self):
+        """显示自动化管理帮助"""
+        help_text = """<strong>自动化管理命令帮助:</strong><br>
+            <ul>
+            <li><strong>自动 备份</strong> - 立即执行备份任务</li>
+            <li><strong>自动 上传</strong> - 立即执行上传任务</li>
+            <li><strong>自动 上传 N</strong> - 启用定时上传（每N小时）</li>
+            <li><strong>自动 停止上传</strong> - 禁用定时上传</li>
+            <li><strong>自动 总结</strong> - 立即执行总结任务</li>
+            <li><strong>自动 总结 N</strong> - 启用定时总结（每N小时）</li>
+            <li><strong>自动 停止总结</strong> - 禁用定时总结</li>
+            <li><strong>自动 状态</strong> - 查看自动化配置状态</li>
+            <li><strong>自动 任务</strong> - 列出所有自动化任务</li>
+            <li><strong>自动 执行 [任务ID]</strong> - 立即执行指定任务</li>
+            <li><strong>自动 帮助</strong> - 显示此帮助</li>
+            </ul>
+            <p><strong>示例:</strong></p>
+            <ul>
+            <li>自动 上传 12</li>
+            <li>自动 总结 3</li>
+            <li>自动 执行 auto_backup</li>
+            </ul>"""
+        
+        self._append_message("系统", help_text)
+    
+    def _handle_key_command(self, text):
+        """处理密钥管理命令"""
+        parts = text.strip().split()
+        if len(parts) < 2:
+            self._show_key_help()
+            return
+        
+        action = parts[1].lower()
+        
+        # 设置密钥
+        if action == "设置" or action == "set":
+            if len(parts) < 4:
+                self._append_message("系统", "❌ 格式错误！正确格式: 密钥 设置 [提供商] [密钥值]")
+                self._append_message("系统", "示例: 密钥 设置 deepseek sk-xxx")
+                return
+            
+            provider = parts[2].lower()
+            key_value = " ".join(parts[3:])
+            
+            self._set_api_key(provider, key_value)
+        
+        # 查看密钥状态
+        elif action == "查看" or action == "status":
+            self._show_key_status()
+        
+        # 帮助
+        elif action == "帮助" or action == "help":
+            self._show_key_help()
+        
+        else:
+            self._show_key_help()
+    
+    def _set_api_key(self, provider, key_value):
+        """设置API密钥"""
+        try:
+            from config import save_secret_keys, load_git_token, save_git_token
+            
+            providers = ["deepseek", "qwen", "glm", "git"]
+            
+            if provider not in providers:
+                self._append_message("系统", f"❌ 不支持的提供商: {provider}")
+                self._append_message("系统", f"支持的提供商: {', '.join(providers)}")
+                return
+            
+            if provider == "git":
+                # 设置 Git 令牌
+                git_config = load_git_token()
+                git_config["git_token"] = key_value
+                save_git_token(git_config)
+                self._append_message("系统", "✅ Git 令牌已更新！")
+            else:
+                # 设置 API 密钥
+                from config import _load_secret_keys
+                
+                secret_keys = _load_secret_keys()
+                secret_keys[f"{provider}_api_key"] = key_value
+                save_secret_keys(secret_keys)
+                self._append_message("系统", f"✅ {provider} API 密钥已更新！")
+            
+            # 重新加载配置
+            load_config()
+            self._status_bar.showMessage("密钥已更新")
+            
+        except Exception as e:
+            self._append_message("系统", f"❌ 设置密钥失败: {str(e)}")
+    
+    def _show_key_status(self):
+        """显示密钥状态"""
+        try:
+            from config import _load_secret_keys, load_git_token
+            
+            secret_keys = _load_secret_keys()
+            git_config = load_git_token()
+            
+            status_text = "<strong>密钥状态:</strong><br><ul>"
+            
+            # 检查各提供商密钥
+            providers = [
+                ("DeepSeek", "deepseek_api_key"),
+                ("Qwen", "qwen_api_key"),
+                ("GLM", "glm_api_key")
+            ]
+            
+            for name, key in providers:
+                has_key = bool(secret_keys.get(key, ""))
+                status_text += f"<li>{name}: {'✅ 已配置' if has_key else '❌ 未配置'}</li>"
+            
+            # 检查 Git 令牌
+            has_git_token = bool(git_config.get("git_token", ""))
+            status_text += f"<li>Git 令牌: {'✅ 已配置' if has_git_token else '❌ 未配置'}</li>"
+            
+            status_text += "</ul>"
+            
+            self._append_message("系统", status_text)
+            
+        except Exception as e:
+            self._append_message("系统", f"❌ 获取密钥状态失败: {str(e)}")
+    
+    def _show_key_help(self):
+        """显示密钥管理帮助"""
+        help_text = """<strong>密钥管理命令帮助:</strong><br>
+            <ul>
+            <li><strong>密钥 设置 [提供商] [密钥]</strong> - 设置API密钥</li>
+            <li><strong>密钥 查看</strong> - 查看密钥配置状态</li>
+            <li><strong>密钥 帮助</strong> - 显示此帮助</li>
+            </ul>
+            <p><strong>支持的提供商:</strong></p>
+            <ul>
+            <li>deepseek - DeepSeek API</li>
+            <li>qwen - 通义千问 API</li>
+            <li>glm - 智谱 GLM API</li>
+            <li>git - Git 仓库令牌</li>
+            </ul>
+            <p><strong>示例:</strong></p>
+            <ul>
+            <li>密钥 设置 deepseek sk-xxxxxxxx</li>
+            <li>密钥 设置 git your_token_here</li>
+            </ul>"""
+        
+        self._append_message("系统", help_text)
+    
+    def _trigger_upload(self):
+        """触发上传到代码仓库（使用安全存储的 Git 令牌）"""
+        self._append_message("系统", "正在触发上传...")
+        
+        try:
+            import subprocess
+            import os
+            
+            # 从安全位置加载 Git 令牌
+            from config import load_git_token
+            
+            git_config = load_git_token()
+            git_token = git_config.get("git_token", "")
+            repo_url = git_config.get("git_repo_url", "https://gitee.com/wang-wei-0688/lightbalance-core.git")
+            
+            # 检查令牌是否配置
+            if not git_token:
+                self._append_message("系统", "⚠️ Git 令牌未配置！请在以下文件中设置：")
+                from config import GIT_TOKEN_FILE
+                self._append_message("系统", f"📁 {GIT_TOKEN_FILE}")
+                self._append_message("系统", "格式：{\"git_token\": \"your_token\", \"git_repo_url\": \"your_repo_url\"}")
+                return
+            
+            # 获取项目根目录
+            project_dir = ROOT_DIR
+            
+            # 执行git命令 - 添加文件
+            result = subprocess.run(
+                ["git", "-C", project_dir, "add", "."],
+                capture_output=True,
+                text=True,
+                timeout=30
+            )
+            
+            if result.returncode != 0:
+                self._append_message("系统", f"❌ 添加文件失败: {result.stderr}")
+                return
+            
+            # 生成提交信息
+            commit_msg = f"auto-update: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}"
+            result = subprocess.run(
+                ["git", "-C", project_dir, "commit", "-m", commit_msg],
+                capture_output=True,
+                text=True,
+                timeout=30
+            )
+            
+            if result.returncode != 0 and "nothing to commit" not in result.stderr:
+                self._append_message("系统", f"❌ 提交失败: {result.stderr}")
+                return
+            
+            # 构建带令牌的 URL
+            # 从 repo_url 中提取仓库路径
+            if "gitee.com" in repo_url:
+                # 提取用户名和仓库名
+                parts = repo_url.replace("https://", "").split("/")
+                if len(parts) >= 2:
+                    user = parts[0].split("@")[-1] if "@" in parts[0] else parts[0]
+                    repo = parts[1].replace(".git", "")
+                    token_url = f"https://{user}:{git_token}@gitee.com/{user}/{repo}.git"
+                else:
+                    self._append_message("系统", "❌ 仓库URL格式不正确")
+                    return
+            else:
+                # 其他平台使用原始URL
+                token_url = repo_url
+            
+            # 推送（使用令牌认证）
+            result = subprocess.run(
+                ["git", "-C", project_dir, "push", token_url, "main"],
+                capture_output=True,
+                text=True,
+                timeout=60
+            )
+            
+            if result.returncode == 0:
+                self._append_message("系统", "✅ 上传成功！代码已推送到远程仓库。")
+                self._status_bar.showMessage("上传成功")
+            else:
+                # 隐藏令牌信息
+                error_msg = result.stderr.replace(git_token, "***")
+                self._append_message("系统", f"❌ 推送失败: {error_msg}")
+                
+        except subprocess.TimeoutExpired:
+            self._append_message("系统", "❌ 操作超时")
+        except Exception as e:
+            self._append_message("系统", f"❌ 上传异常: {str(e)}")
+    
+    def _show_system_status(self):
+        """显示系统状态"""
+        status = self._agent.get_status() if self._agent else {}
+        
+        status_text = f"""<strong>系统状态:</strong><br>
+            <ul>
+            <li>LLM可用: {'✅' if status.get('llm_available') else '❌'}</li>
+            <li>当前提供商: {status.get('current_provider', '未知')}</li>
+            <li>运行状态: {'运行中' if status.get('running') else '停止'}</li>
+            <li>会话ID: {status.get('session_id', 'N/A')}</li>
+            </ul>"""
+        
+        self._append_message("系统", status_text)
+    
+    def _generate_summary(self):
+        """生成对话总结"""
+        if self._agent and hasattr(self._agent, 'get_self_changes'):
+            changes = self._agent.get_self_changes()
+            summary = changes.get('summary', '无变化记录')
+            
+            summary_text = f"""<strong>系统变化总结:</strong><br>
+                <p>{summary}</p>
+                <p>操作数: {changes.get('operations', {}).get('count', 0)}</p>
+                <p>查询时间: {changes.get('timestamp')}</p>"""
+            
+            self._append_message("系统", summary_text)
+        else:
+            self._append_message("系统", "⚠️ 无法生成总结，代理未初始化")
+    
+    def _run_self_check(self):
+        """执行系统自检"""
+        if self._agent and hasattr(self._agent, '_self_inspection_on_startup'):
+            self._append_message("系统", "正在执行自检...")
+            self._agent._self_inspection_on_startup()
+            self._append_message("系统", "✅ 自检完成")
+        else:
+            self._append_message("系统", "⚠️ 无法执行自检，代理未初始化")
+    
+    @Slot(str)
+    def _handle_content_ready(self, content):
+        """内容就绪——LLM返回结果后立即调用（不等归档）"""
+        self._append_message("秩序", content)
+        
+        provider = "未知"
+        if self._agent:
+            status = self._agent.get_status()
+            provider = status.get("current_provider", "未知")
+        
+        self._pipeline.set_stage(1, "语义解析与决策", f"任务类型: dialogue")
+        self._pipeline.set_stage(2, "调用推理引擎", f"模型: {provider}")
+        self._pipeline.set_stage(3, "生成回复", f"回复长度: {len(content)} 字符")
+        
+        self._status_bar.showMessage("就绪 · 后台归档中...")
+    
+    @Slot(dict)
+    def _handle_message(self, result):
+        """闭环完成——归档层已就绪，收尾动画"""
+        # 内容已在 _handle_content_ready 中显示过
+        # 这里只做管道收尾：归档层标记完成
+        content = result.get("content", str(result))
+        QTimer.singleShot(200, lambda: self._pipeline.complete_flow(content))
+        self._status_bar.showMessage("就绪")
+    
+    @Slot(list)
+    def _handle_prompt_built(self, messages):
+        """Prompt 审查——显示发给 LLM 的实际消息体"""
+        self._prompt_inspector.show_prompt(messages)
+    
+    @Slot(dict)
+    def _handle_status_update(self, status):
+        self._status_panel.update_llm(status.get("llm_available", False), status.get("current_provider", "unknown"))
+        self._status_panel.update_running(status.get("running", False))
+        self._stats_widget.update_stats(status.get("archive_stats", {}))
+    
+    @Slot(str)
+    def _handle_error(self, error):
+        self._append_message("系统错误", error, is_error=True)
+        self._status_bar.showMessage("错误")
+    
+    def _append_message(self, sender, content, is_error=False):
+        """添加消息到聊天历史"""
+        font_size = self._config["font_size"]
+        user_color = self._config["user_color"]
+        user_text_color = self._config["user_text_color"]
+        assistant_color = self._config["assistant_color"]
+        assistant_text_color = self._config["assistant_text_color"]
+        show_timestamp = self._config["show_timestamp"]
+        show_avatars = self._config["show_avatars"]
+        
+        cursor = self._chat_history.textCursor()
+        cursor.movePosition(QTextCursor.End)
+        
+        timestamp = datetime.now().strftime("%H:%M:%S")
+        
+        is_user = sender == "用户"
+        bubble_color = user_color if is_user else assistant_color
+        text_color = user_text_color if is_user else assistant_text_color
+        
+        if is_error:
+            bubble_color = "#f44336"
+            text_color = "#ffffff"
+        
+        # ── 头部：头像 + 名称 + 时间戳 ──
+        header_parts = []
+        if show_avatars:
+            avatar_color = "#f44336" if is_error else ("#03a9f4" if is_user else "#9c27b0")
+            avatar_char = sender[0] if sender else "?"
+            avatar_html = (
+                f'<span style="display:inline-block; width:28px; height:28px; '
+                f'line-height:28px; text-align:center; '
+                f'background-color:{avatar_color}; border-radius:50%; '
+                f'font-size:12px; font-weight:bold; color:white;">'
+                f'{avatar_char}</span>'
+            )
+            if is_user:
+                header_parts.append(avatar_html)
+            else:
+                header_parts.insert(0, avatar_html)
+        
+        name_html = (
+            f'<span style="font-weight:600; font-size:{font_size-1}px; '
+            f'color:{"#0288d1" if is_user else "#7b1fa2"}; '
+            f'vertical-align:middle; margin:0 4px;">{sender}</span>'
+        )
+        if is_user:
+            header_parts.append(name_html)
+        else:
+            header_parts.append(name_html)
+        
+        if show_timestamp:
+            ts_html = (
+                f'<span style="color:#9e9e9e; font-size:{font_size-3}px; '
+                f'vertical-align:middle; margin-left:4px;">{timestamp}</span>'
+            )
+            header_parts.append(ts_html)
+        
+        header_line = " ".join(header_parts)
+        
+        border_radius = "18px 18px 4px 18px" if is_user else "18px 18px 18px 4px"
+        
+        html = (
+            f'<div style="margin-bottom:16px;">'
+            f'  <div style="max-width:75%; display:inline-block; text-align:left;">'
+            f'    <div style="margin-bottom:4px;">'
+            f'      {header_line}'
+            f'    </div>'
+            f'    <div style="'
+            f'background-color:{bubble_color}; color:{text_color}; '
+            f'border-radius:{border_radius}; '
+            f'padding:12px 16px; font-size:{font_size}px; line-height:1.6;">'
+            f'      {content.replace(chr(10), "<br>")}'
+            f'    </div>'
+            f'  </div>'
+            f'</div>'
+        )
+        
+        cursor.insertHtml(html)
+        cursor.insertBlock()
+        fmt = QTextBlockFormat()
+        fmt.setAlignment(Qt.AlignRight if is_user else Qt.AlignLeft)
+        cursor.setBlockFormat(fmt)
+        self._chat_history.setTextCursor(cursor)
+        
+        if self._config["auto_scroll"]:
+            self._chat_history.ensureCursorVisible()
+    
+    def closeEvent(self, event):
+        if self._chat_worker:
+            self._chat_worker.stop()
+            self._chat_worker.wait()
+        event.accept()
+
+
+class PromptInspectorWidget(QWidget):
+    """Prompt 审查面板——显示每次发给 LLM 的实际消息体"""
+
+    def __init__(self):
+        super().__init__()
+        self._history = []
+        self._setup_ui()
+
+    def _setup_ui(self):
+        layout = QVBoxLayout()
+        layout.setContentsMargins(0, 0, 0, 0)
+        self.setLayout(layout)
+
+        title = QLabel("<b>Prompt 审查</b>")
+        title.setStyleSheet("font-size: 14px; color: #333; padding-bottom: 8px;")
+        layout.addWidget(title)
+
+        self._view = QTextEdit()
+        self._view.setReadOnly(True)
+        self._view.setStyleSheet("""
+            QTextEdit {
+                font-family: 'Consolas', 'Courier New', monospace;
+                font-size: 11px;
+                color: #333;
+                background-color: #fafafa;
+                border: 1px solid #e0e0e0;
+                border-radius: 4px;
+                padding: 8px;
+            }
+        """)
+        layout.addWidget(self._view)
+
+    def show_prompt(self, messages):
+        """显示一次 LLM 调用的完整消息体"""
+        self._history.append(messages)
+        lines = []
+        for i, msg in enumerate(messages):
+            role = msg.get("role", "?")
+            content = msg.get("content", "")
+            lines.append(f"{'─'*50}")
+            lines.append(f"  [{i}] role: {role}")
+            lines.append(f"{'─'*50}")
+            for line in content.split("\n"):
+                lines.append(f"  {line}")
+            lines.append("")
+        lines.append(f"{'='*50}")
+        lines.append(f"  共 {len(messages)} 条消息 | 第 {len(self._history)} 次调用")
+        lines.append(f"{'='*50}")
+        self._view.setPlainText("\n".join(lines))
+        self._view.verticalScrollBar().setValue(0)
+
+
+class LoopStatisticsWidget(QWidget):
+    """闭环统计组件"""
+    
+    def __init__(self):
+        super().__init__()
+        self._setup_ui()
+    
+    def _setup_ui(self):
+        layout = QVBoxLayout()
+        layout.setContentsMargins(0, 0, 0, 0)
+        self.setLayout(layout)
+        
+        title = QLabel("<b>闭环统计</b>")
+        title.setStyleSheet("font-size: 14px; color: #333; padding-bottom: 12px;")
+        layout.addWidget(title)
+        
+        stats_grid = QVBoxLayout()
+        
+        self._stat_items = [
+            ("total", "总闭环数", "#333"),
+            ("completed", "已完成", "#4caf50"),
+            ("interrupted", "中断", "#f44336"),
+            ("pending", "待处理", "#ff9800"),
+        ]
+        
+        self._stat_labels = {}
+        
+        for key, name, color in self._stat_items:
+            h_layout = QHBoxLayout()
+            
+            label = QLabel(name)
+            label.setStyleSheet("font-size: 12px; color: #666;")
+            h_layout.addWidget(label)
+            
+            value = QLabel("0")
+            value.setStyleSheet(f"font-size: 16px; font-weight: 600; color: {color};")
+            h_layout.addWidget(value)
+            h_layout.addStretch()
+            
+            stats_grid.addLayout(h_layout)
+            self._stat_labels[key] = value
+        
+        layout.addLayout(stats_grid)
+        
+        layout.addSpacing(12)
+        
+        progress_label = QLabel("完成率")
+        progress_label.setStyleSheet("font-size: 12px; color: #666;")
+        layout.addWidget(progress_label)
+        
+        self._progress = QProgressBar()
+        self._progress.setRange(0, 100)
+        self._progress.setValue(0)
+        self._progress.setStyleSheet("""
+            QProgressBar {
+                border: 1px solid #e0e0e0;
+                border-radius: 6px;
+                height: 8px;
+                background-color: #f5f5f5;
+            }
+            QProgressBar::chunk {
+                background-color: #4caf50;
+                border-radius: 6px;
+            }
+        """)
+        layout.addWidget(self._progress)
+        
+        self._progress_value = QLabel("0%")
+        self._progress_value.setStyleSheet("font-size: 11px; color: #666; text-align: right;")
+        layout.addWidget(self._progress_value)
+    
+    def update_stats(self, stats):
+        total = stats.get("total_loops", 0)
+        completed = stats.get("completed", 0)
+        interrupted = stats.get("interrupted", 0)
+        pending = stats.get("pending_tasks", 0)
+        
+        self._stat_labels["total"].setText(str(total))
+        self._stat_labels["completed"].setText(str(completed))
+        self._stat_labels["interrupted"].setText(str(interrupted))
+        self._stat_labels["pending"].setText(str(pending))
+        
+        if total > 0:
+            rate = int((completed / total) * 100)
+            self._progress.setValue(rate)
+            self._progress_value.setText(f"{rate}%")
+        else:
+            self._progress.setValue(0)
+            self._progress_value.setText("0%")
+
+
+class StatusPanel(QWidget):
+    """状态面板"""
+    
+    def __init__(self):
+        super().__init__()
+        self._setup_ui()
+    
+    def _setup_ui(self):
+        layout = QVBoxLayout()
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(12)
+        self.setLayout(layout)
+        
+        # LLM 状态
+        llm_group = QFrame()
+        llm_group.setStyleSheet("""
+            QFrame {
+                border: 1px solid #e0e0e0;
+                border-radius: 8px;
+                padding: 12px;
+                background-color: white;
+            }
+        """)
+        llm_layout = QVBoxLayout(llm_group)
+        
+        llm_title = QLabel("<b>LLM 状态</b>")
+        llm_title.setStyleSheet("font-size: 13px; color: #333; margin-bottom: 8px;")
+        llm_layout.addWidget(llm_title)
+        
+        self._llm_status = QLabel("未连接")
+        self._llm_status.setStyleSheet("font-size: 14px; font-weight: 600; color: #f44336;")
+        llm_layout.addWidget(self._llm_status)
+        
+        self._llm_provider = QLabel("")
+        self._llm_provider.setStyleSheet("font-size: 11px; color: #757575;")
+        llm_layout.addWidget(self._llm_provider)
+        
+        layout.addWidget(llm_group)
+        
+        # 运行状态
+        run_group = QFrame()
+        run_group.setStyleSheet("""
+            QFrame {
+                border: 1px solid #e0e0e0;
+                border-radius: 8px;
+                padding: 12px;
+                background-color: white;
+            }
+        """)
+        run_layout = QVBoxLayout(run_group)
+        
+        run_title = QLabel("<b>运行状态</b>")
+        run_title.setStyleSheet("font-size: 13px; color: #333; margin-bottom: 8px;")
+        run_layout.addWidget(run_title)
+        
+        self._run_status = QLabel("空闲")
+        self._run_status.setStyleSheet("font-size: 14px; font-weight: 600; color: #4caf50;")
+        run_layout.addWidget(self._run_status)
+        
+        layout.addWidget(run_group)
+    
+    def update_llm(self, available, provider):
+        if available:
+            self._llm_status.setText("已连接 ✓")
+            self._llm_status.setStyleSheet("font-size: 14px; font-weight: 600; color: #4caf50;")
+        else:
+            self._llm_status.setText("未连接")
+            self._llm_status.setStyleSheet("font-size: 14px; font-weight: 600; color: #f44336;")
+        
+        self._llm_provider.setText(f"Provider: {provider}")
+    
+    def update_running(self, running):
+        if running:
+            self._run_status.setText("运行中")
+            self._run_status.setStyleSheet("font-size: 14px; font-weight: 600; color: #ff9800;")
+        else:
+            self._run_status.setText("空闲")
+            self._run_status.setStyleSheet("font-size: 14px; font-weight: 600; color: #4caf50;")
+
+
+def run():
+    app = QApplication(sys.argv)
+    app.setStyleSheet("""
+        QMainWindow {
+            background-color: #f5f5f5;
+        }
+        QWidget {
+            font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
+        }
+        QSplitter::handle {
+            background-color: #e0e0e0;
+            width: 4px;
+        }
+        QTabWidget::pane {
+            border: none;
+        }
+        QTabBar::tab {
+            padding: 8px 16px;
+            margin-right: 4px;
+            border-radius: 4px 4px 0 0;
+            background-color: #e8e8e8;
+        }
+        QTabBar::tab:selected {
+            background-color: white;
+            border-bottom: 2px solid #9c27b0;
+        }
+        QToolButton {
+            padding: 6px;
+            border: none;
+            background-color: transparent;
+        }
+        QToolButton:hover {
+            background-color: #e8e8e8;
+            border-radius: 4px;
+        }
+    """)
+    
+    window = ChatWindow()
+    window.show()
+    
+    sys.exit(app.exec())
+
+
+if __name__ == "__main__":
+    run()

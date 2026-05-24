@@ -1,0 +1,21 @@
+{
+  "_说明": "秩序 项目文件和目录安全清单。AI 助手在读写/删除文件前应参考此清单。",
+  "_版本": "1.0",
+
+  "protected": {
+    "_说明": "AI 不可修改、删除的核心文件，所有写操作会被拒绝",
+    "files": ["main.py", "config.py", "config.json", "requirements.txt", "README.md", "ARCHITECTURE.md", "PLAN.md"],
+    "dirs": ["core/", "ui/"]
+  },
+
+  "data": {
+    "_说明": "AI 可以读写但删除需谨慎的数据文件",
+    "dirs": ["skills/", "state/", "memory/", "conversations/", "backups/", "plans/", "screenshots/"]
+  },
+
+  "disposable": {
+    "_说明": "AI 可以自由删除的临时文件",
+    "dirs": ["__pycache__/", ".git/"],
+    "patterns": ["*.pyc", "*.log", "_*.py", "*.tmp"]
+  }
+}

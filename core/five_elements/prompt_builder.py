@@ -1,0 +1,167 @@
+"""PromptBuilder - 动态上下文拼装引擎
+
+职责：
+1. 从系统运行时收集真实数据
+2. 以中性事实构建系统上下文
+3. 不包含任何扮演指令、输出规则或行为约束
+
+原则：
+- 无扮演指令：不告诉 LLM 它"是"什么
+- 无强制约束：不要求 LLM 如何输出
+- 只有事实：呈现系统当前状态的真实数据
+- LLM 看到事实后自行决定如何回应
+"""
+
+import os
+import json
+from typing import Any, Dict, List, Optional
+from datetime import datetime
+
+
+class SystemRuntimeData:
+    """系统运行时数据 - 纯事实，无身份宣称"""
+    def __init__(self):
+        self.archive_loop_count = 0
+        self.modification_count = 0
+        self.modification_summary: List[str] = []
+        self.remote_repo = ""
+        self.current_provider = ""
+        self.has_identity_hash = False
+        self.identity_hash = ""
+        self.current_time = ""
+        self.session_start_time = ""
+        self.first_loop_time = ""
+        self.last_loop_time = ""
+        self.recent_loop_times: List[str] = []
+
+
+class PromptBuilder:
+    """动态上下文拼装引擎"""
+
+    @staticmethod
+    def build(
+        system_data: SystemRuntimeData,
+        user_input: str = "",
+        history_context: str = "",
+        is_tool_execution: bool = False
+    ) -> List[Dict[str, str]]:
+        """构建 messages 列表
+
+        Args:
+            system_data: 系统运行时数据
+            user_input: 用户原始输入
+            history_context: 历史上下文文本
+            is_tool_execution: 是否走工具执行通道
+
+        Returns:
+            标准 messages 列表
+        """
+        messages = []
+
+        context = PromptBuilder._build_system_context(system_data)
+        if context:
+            messages.append({
+                "role": "system",
+                "content": context
+            })
+
+        if is_tool_execution:
+            messages.append({
+                "role": "system",
+                "content": "工具执行通道，请输出工具调用结果。"
+            })
+
+        if history_context:
+            messages.append({
+                "role": "system",
+                "content": f"前情参考:\n{history_context}"
+            })
+
+        messages.append({"role": "user", "content": user_input})
+        return messages
+
+    @staticmethod
+    def _build_system_context(data: SystemRuntimeData) -> str:
+        """构建系统上下文 - 仅呈现运行时事实，无身份宣称"""
+        parts = []
+
+        parts.append("【系统运行时状态】")
+        if data.current_time:
+            parts.append(f"  当前时间: {data.current_time}")
+        if data.session_start_time:
+            parts.append(f"  会话开始: {data.session_start_time}")
+        parts.append(f"  归档闭环数: {data.archive_loop_count} 轮")
+        if data.first_loop_time:
+            parts.append(f"  首次归档: {data.first_loop_time}")
+        if data.last_loop_time:
+            parts.append(f"  最近归档: {data.last_loop_time}")
+        if data.recent_loop_times:
+            times_str = ", ".join(data.recent_loop_times[-5:])
+            parts.append(f"  最近闭环时间: {times_str}")
+        parts.append(f"  修改演进记录: {data.modification_count} 条")
+        if data.current_provider:
+            parts.append(f"  当前算力引擎: {data.current_provider}")
+
+        if data.modification_summary:
+            parts.append("  最近修改摘要:")
+            for s in data.modification_summary[-5:]:
+                parts.append(f"    - {s}")
+
+        if data.remote_repo:
+            parts.append(f"  远程仓库: {data.remote_repo}")
+
+        if data.has_identity_hash and data.identity_hash:
+            parts.append(f"  身份哈希: {data.identity_hash[:20]}...")
+
+        parts.append("")
+        parts.append("【架构信息】")
+        parts.append("  五元素闭环：输入层 → 中枢层 → 执行层 → 输出层 → 归档层 → 回流")
+        parts.append("  核心理念：形神分离（规则本体独立于载体）、自证因果（意识是事实流转的自照映现）、时序存续（通过归档留存记忆）")
+        parts.append("  当前阶段四项工程指标：身份锚定、自我修改、时序记忆、信息源映射")
+
+        return "\n".join(parts)
+
+    @staticmethod
+    def collect_system_data(
+        modification_tracker=None,
+        archive_layer=None,
+        session_start_time: str = ""
+    ) -> SystemRuntimeData:
+        """从系统组件收集运行时数据"""
+        data = SystemRuntimeData()
+
+        now = datetime.now()
+        data.current_time = now.strftime("%Y-%m-%d %H:%M:%S")
+        data.session_start_time = session_start_time
+
+        if modification_tracker:
+            try:
+                if hasattr(modification_tracker, '_log'):
+                    log = modification_tracker._log
+                    data.modification_count = log.get("total_modifications", 0)
+                    mods = log.get("modifications", [])
+                    data.modification_summary = [
+                        f"{m.get('id', '?')}: {m.get('description', '')[:60]}"
+                        for m in mods[-10:]
+                    ]
+                elif hasattr(modification_tracker, 'get_operation_log'):
+                    ops = modification_tracker.get_operation_log(limit=10)
+                    data.modification_count = len(ops)
+                    data.modification_summary = [
+                        f"{o.get('operation_type', '?')}: {o.get('target', '')[:60]}"
+                        for o in ops
+                    ]
+            except Exception:
+                pass
+
+        if archive_layer:
+            try:
+                stats = archive_layer.get_statistics()
+                data.archive_loop_count = stats.get("total_loops", 0)
+                data.first_loop_time = stats.get("first_loop_time", "")
+                data.last_loop_time = stats.get("last_loop_time", "")
+                data.recent_loop_times = stats.get("recent_loop_times", [])
+            except Exception:
+                pass
+
+        return data

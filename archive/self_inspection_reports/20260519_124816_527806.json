@@ -1,0 +1,36 @@
+{
+  "timestamp": "2026-05-19T12:48:16.527589",
+  "type": "startup_self_inspection",
+  "rules": {
+    "total": 0,
+    "names": [],
+    "history_count": 0,
+    "operations_count": 0,
+    "last_modified": null
+  },
+  "operations": [],
+  "logs": {
+    "total_requests": 37,
+    "by_layer": {
+      "input": 37,
+      "center": 37,
+      "action": 43,
+      "output": 37,
+      "archive": 37
+    },
+    "by_type": {
+      "modification_request": 7,
+      "general_dialogue": 25,
+      "self_proof": 4,
+      "help_request": 1
+    },
+    "errors": 0
+  },
+  "archive": {
+    "total_loops": 127,
+    "completed": 125,
+    "interrupted": 0,
+    "most_used_tools": [],
+    "recent_input_sample": "###  已实现的功能\n修改文件 功能 core/five_elements/automation_manager.py 创建自动化管理器，支持定时任务调度 core/five_elements/co"
+  }
+}

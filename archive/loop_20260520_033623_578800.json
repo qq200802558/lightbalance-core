@@ -1,0 +1,41 @@
+{
+  "loop_id": "20260520_033623_578800",
+  "started_at": "2026-05-20T03:36:23.578847",
+  "ended_at": "2026-05-20T03:36:23.580622",
+  "input_sources": [
+    "user_text"
+  ],
+  "input_contents": [
+    "检查系统状态"
+  ],
+  "tasks_generated": 1,
+  "tasks_completed": 1,
+  "tasks_failed": 0,
+  "tools_used": [
+    "get_system_load"
+  ],
+  "tool_results": [
+    {
+      "tool": "get_system_load",
+      "result": "{'error': 'psutil not available'}",
+      "timestamp": "2026-05-20T03:36:23.579887"
+    }
+  ],
+  "outputs": [
+    {
+      "type": "json",
+      "content": {
+        "type": "tool_result",
+        "tool": "get_system_load",
+        "result": {
+          "error": "psutil not available"
+        },
+        "execution_time": 0.000259
+      },
+      "rendered": "{'type': 'tool_result', 'tool': 'get_system_load', 'result': {'error': 'psutil not available'}, 'execution_time': 0.000259}"
+    }
+  ],
+  "final_state": "completed",
+  "self_reflection": null,
+  "metadata": {}
+}

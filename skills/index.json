@@ -1,0 +1,70 @@
+{
+  "description": "Plaw 技能索引 — AI 助手可调用本地技能的清单",
+  "version": "1.0",
+  "skills": [
+    {
+      "name": "self_check",
+      "description": "项目自检：模块完整性、工具注册数、目录结构、配置、工作计划",
+      "file": "self_check.skill.json",
+      "category": "系统管理",
+      "frequency": 3,
+      "input_schema": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "report": {
+            "type": "string",
+            "description": "自检结果文本"
+          }
+        },
+        "required": [
+          "report"
+        ]
+      }
+    },
+    {
+      "name": "draft_一个不允不用不要",
+      "description": "📝 你是 Plaw，一个智能个人助手。\n\n【工具使用铁律】\n1. 当用户明确说「不要调用工具」「直接回答」「不用工具」时，你 (草稿)",
+      "file": "drafts/draft_一个不允不用不要.skill.json",
+      "category": "草稿",
+      "frequency": 0,
+      "status": "draft"
+    },
+    {
+      "name": "draft_了吗境配好了我检",
+      "description": "📝 帮我检查本机wsl2环境配置好了吗？ (草稿)",
+      "file": "drafts/draft_了吗境配好了我检.skill.json",
+      "category": "草稿",
+      "frequency": 0,
+      "status": "draft"
+    },
+    {
+      "name": "draft_一个个工中安作计",
+      "description": "📝 请使用 start_plan 创建一个工作计划，将 Plaw 部署到我的 WSL2 Ubuntu（IP: 172.25. (草稿)",
+      "file": "drafts/draft_一个个工中安作计.skill.json",
+      "category": "草稿",
+      "frequency": 0,
+      "status": "draft"
+    },
+    {
+      "name": "draft_auto",
+      "description": "📝 📄 .gitignore (84 bytes)\n📄 ARCHITECTURE.md (9848 bytes)\n📄 PLA (草稿)",
+      "file": "drafts/draft_auto.skill.json",
+      "category": "草稿",
+      "frequency": 0,
+      "status": "draft"
+    },
+    {
+      "name": "draft_一个一步个测二步",
+      "description": "📝 创建一个测试计划，第一步打印 hello，第二步打印 world (草稿)",
+      "file": "drafts/draft_一个一步个测二步.skill.json",
+      "category": "草稿",
+      "frequency": 0,
+      "status": "draft"
+    }
+  ]
+}

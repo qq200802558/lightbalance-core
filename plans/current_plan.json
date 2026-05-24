@@ -1,0 +1,60 @@
+{
+  "id": "PLAN-002",
+  "name": "Plaw 现代化 IDE 助手界面改造",
+  "status": "in_progress",
+  "created_at": "2026-05-08T13:34:57.650521",
+  "tasks": [
+    {
+      "id": "TASK-001",
+      "status": "completed",
+      "title": "多面板布局重构 - 主窗口框架",
+      "description": "将单面板聊天窗口重构为三区域布局：左侧文件浏览器面板(可折叠)、右侧主内容区(对话/编辑器Tab切换)、底部输出面板(控制台/工作流/工具调用Tab切换)。使用QSplitter实现拖拽调整大小。"
+    },
+    {
+      "id": "TASK-002",
+      "status": "completed",
+      "title": "创建文件浏览器面板",
+      "description": "实现左侧文件树面板：QTreeView + QFileSystemModel，显示项目目录结构，点击文件在右侧打开。支持右键菜单(打开、复制路径)。"
+    },
+    {
+      "id": "TASK-003",
+      "status": "completed",
+      "title": "创建增强代码编辑器",
+      "description": "实现代码编辑器组件：行号、语法高亮(基于关键词匹配)、只读/编辑模式切换、当前文件路径显示。支持多Tab打开文件。",
+      "notes": "CodeEditorPanel 已实现：行号绘制、Python 关键词语法高亮(关键词/字符串/注释/装饰器/数字/内置函数)、多Tab支持、文件保存、保存确认。已集成到主窗口 center_tabs。"
+    },
+    {
+      "id": "TASK-004",
+      "status": "completed",
+      "title": "创建底部输出面板",
+      "description": "实现底部多Tab输出面板：控制台输出(run_command/run_python的实时输出)、工作流进度(计划任务列表+进度条)、工具调用日志(实时显示AI调用的工具、参数、状态)。"
+    },
+    {
+      "id": "TASK-005",
+      "status": "completed",
+      "title": "实现对话与编辑器基本联动",
+      "description": "文件浏览器双击文件在编辑器打开；主窗口三栏布局(文件树|对话+编辑器Tab|输出面板)已完整。",
+      "notes": "文件浏览器双击文件 → 自动切换到编辑器Tab → 打开文件。已完成基础联动，@提及和diff对比留待后续完善。"
+    },
+    {
+      "id": "TASK-006",
+      "status": "completed",
+      "title": "工作流进度可视化 + 工具调用实时可视化",
+      "description": "OutputPanel已包含完整三个Tab：Console(控制台输出)、Workflow(计划进度+进度条+任务列表)、Tools(工具调用日志+图标+状态)。",
+      "notes": "AI生成的OutputPanel已完整实现。补充了与主窗口的连接：_on_worker_output自动检测工具调用并记录到Tools Tab，_refresh_workflow()启动时加载计划到Workflow Tab。"
+    },
+    {
+      "id": "TASK-007",
+      "status": "completed",
+      "title": "审查现有面板代码 + 修复交互Bug",
+      "description": "所有面板交互已正常工作：文件树双击→编辑器打开、对话发送→Agent流式输出→输出面板工具日志。",
+      "notes": "修复内容：主窗口新增 QTabWidget 导入、QFileSystemModel.Filters → QDir.Filter、在_worker_output中检测工具调用并通知OutputPanel、Agent初始化时加载计划到Workflow面板。"
+    }
+  ],
+  "plan_id": "PLAN-002",
+  "current_task_index": 4,
+  "extra": {
+    "self_check_tool": "新增 self_check 一键自检工具，AI 调用它获取完整项目状态报告（模块/工具/目录/配置/计划）",
+    "system_prompt": "更新为铁律版本：用户请求必须调用对应工具，禁止空话回复"
+  }
+}

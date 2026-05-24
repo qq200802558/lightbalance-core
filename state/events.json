@@ -1,0 +1,188 @@
+[
+  {
+    "time": "20:07:22",
+    "type": "system",
+    "task": "状态总线",
+    "detail": "HTTP 服务器启动"
+  },
+  {
+    "time": "20:13:29",
+    "type": "system",
+    "task": "状态总线",
+    "detail": "HTTP 服务器启动"
+  },
+  {
+    "time": "20:26:16",
+    "type": "system",
+    "task": "状态总线",
+    "detail": "HTTP 服务器启动"
+  },
+  {
+    "time": "20:31:58",
+    "type": "system",
+    "task": "状态总线",
+    "detail": "HTTP 服务器启动"
+  },
+  {
+    "time": "20:36:17",
+    "type": "system",
+    "task": "状态总线",
+    "detail": "HTTP 服务器启动"
+  },
+  {
+    "time": "20:38:19",
+    "type": "system",
+    "task": "状态总线",
+    "detail": "HTTP 服务器启动"
+  },
+  {
+    "time": "20:42:38",
+    "type": "system",
+    "task": "状态总线",
+    "detail": "HTTP 服务器启动"
+  },
+  {
+    "time": "20:48:19",
+    "type": "system",
+    "task": "状态总线",
+    "detail": "HTTP 服务器启动"
+  },
+  {
+    "time": "20:50:44",
+    "type": "system",
+    "task": "状态总线",
+    "detail": "HTTP 服务器启动"
+  },
+  {
+    "time": "21:00:13",
+    "type": "system",
+    "task": "状态总线",
+    "detail": "HTTP 服务器启动"
+  },
+  {
+    "time": "21:02:22",
+    "type": "system",
+    "task": "状态总线",
+    "detail": "HTTP 服务器启动"
+  },
+  {
+    "time": "21:02:41",
+    "type": "task_create",
+    "task": "创建一个测试计划：第一步打印 hello，第二步打印 world",
+    "detail": "共 2 步"
+  },
+  {
+    "time": "21:24:11",
+    "type": "system",
+    "task": "状态总线",
+    "detail": "HTTP 服务器启动"
+  },
+  {
+    "time": "21:24:19",
+    "type": "system",
+    "task": "状态总线",
+    "detail": "HTTP 服务器启动"
+  },
+  {
+    "time": "21:27:41",
+    "type": "system",
+    "task": "状态总线",
+    "detail": "HTTP 服务器启动"
+  },
+  {
+    "time": "21:44:17",
+    "type": "system",
+    "task": "状态总线",
+    "detail": "HTTP 服务器启动"
+  },
+  {
+    "time": "21:58:12",
+    "type": "system",
+    "task": "状态总线",
+    "detail": "HTTP 服务器启动"
+  },
+  {
+    "time": "21:58:27",
+    "type": "task_create",
+    "task": "执行两步测试：第一步打印 hello2，第二步打印 world2",
+    "detail": "共 2 步"
+  },
+  {
+    "time": "22:02:00",
+    "type": "system",
+    "task": "状态总线",
+    "detail": "HTTP 服务器启动"
+  },
+  {
+    "time": "16:03:22",
+    "type": "system",
+    "task": "状态总线",
+    "detail": "HTTP 服务器启动"
+  },
+  {
+    "time": "19:44:39",
+    "type": "system",
+    "task": "状态总线",
+    "detail": "HTTP 服务器启动"
+  },
+  {
+    "time": "21:01:20",
+    "type": "system",
+    "task": "状态总线",
+    "detail": "HTTP 服务器启动"
+  },
+  {
+    "time": "21:23:57",
+    "type": "system",
+    "task": "状态总线",
+    "detail": "HTTP 服务器启动"
+  },
+  {
+    "time": "21:27:36",
+    "type": "system",
+    "task": "状态总线",
+    "detail": "HTTP 服务器启动"
+  },
+  {
+    "time": "21:31:41",
+    "type": "system",
+    "task": "状态总线",
+    "detail": "HTTP 服务器启动"
+  },
+  {
+    "time": "21:33:58",
+    "type": "system",
+    "task": "状态总线",
+    "detail": "HTTP 服务器启动"
+  },
+  {
+    "time": "21:50:32",
+    "type": "system",
+    "task": "状态总线",
+    "detail": "HTTP 服务器启动"
+  },
+  {
+    "time": "21:50:41",
+    "type": "tasks_clear",
+    "task": "",
+    "detail": "已清除 2 个任务"
+  },
+  {
+    "time": "22:34:40",
+    "type": "system",
+    "task": "状态总线",
+    "detail": "HTTP 服务器启动"
+  },
+  {
+    "time": "22:39:41",
+    "type": "system",
+    "task": "状态总线",
+    "detail": "HTTP 服务器启动"
+  },
+  {
+    "time": "22:24:37",
+    "type": "system",
+    "task": "状态总线",
+    "detail": "HTTP 服务器启动"
+  }
+]

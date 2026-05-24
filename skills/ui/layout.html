@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>秩序 助手</title>
+<script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+<script>window.Vue || document.write('<script src="https://cdn.jsdelivr.net/npm/vue@3/dist/vue.global.prod.js">\x3C/script>');</script>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { height: 100%; font-family: system-ui, -apple-system, sans-serif; background: #0d1117; color: #c9d1d9; }
+
+/* ── 自适应网格容器 ── */
+.panel-grid {
+  display: grid;
+  height: 100vh;
+  gap: 4px;
+  padding: 4px;
+  grid-auto-flow: column;
+  transition: all .3s;
+}
+/* 带鱼屏 (≥1920) — 自动根据面板数量列 */
+.panel-grid.many { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+/* 普通桌面 — 2-3 列 */
+.panel-grid { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+/* 平板 */
+@media (max-width: 1024px) {
+  .panel-grid { grid-template-columns: 1fr 1fr; }
+}
+/* 手机 */
+@media (max-width: 640px) {
+  .panel-grid { grid-template-columns: 1fr; gap: 2px; }
+  .panel-grid.many { grid-template-columns: 1fr; }
+}
+
+/* ── 面板卡片 ── */
+.panel {
+  background: #161b22;
+  border: 1px solid #30363d;
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transition: all .3s;
+}
+.panel.collapsed { min-height: 40px; flex: 0 0 auto; }
+.panel.collapsed .panel-body { display: none; }
+
+.panel-header {
+  display: flex;
+  align-items: center;
+  padding: 8px 12px;
+  background: #1c2333;
+  border-bottom: 1px solid #30363d;
+  cursor: pointer;
+  user-select: none;
+  gap: 8px;
+}
+.panel-header:hover { background: #212a41; }
+.panel-title { flex: 1; font-size: 13px; font-weight: 600; color: #8b949e; }
+.panel-toggle { color: #484f58; font-size: 12px; }
+
+.panel-body {
+  flex: 1;
+  overflow: auto;
+  padding: 12px;
+  min-height: 80px;
+}
+
+/* ── 任务步骤 ── */
+.step-list { list-style: none; }
+.step-item {
+  display: flex; align-items: center;
+  padding: 6px 0; border-bottom: 1px solid #21262d;
+  gap: 8px; font-size: 13px;
+}
+.step-item:last-child { border: none; }
+.step-icon { width: 20px; text-align: center; }
+.step-name { flex: 1; }
+.step-name.done { color: #3fb950; text-decoration: line-through; }
+.step-name.running { color: #58a6ff; }
+.step-name.failed { color: #f85149; }
+
+/* ── 进度条 ── */
+.progress-bar {
+  height: 4px; background: #21262d; border-radius: 2px; margin: 8px 0; overflow: hidden;
+}
+.progress-fill {
+  height: 100%; border-radius: 2px;
+  background: linear-gradient(90deg, #238636, #2ea043);
+  transition: width .5s ease;
+}
+.progress-fill.paused { background: #d29922; }
+.progress-fill.done { background: #3fb950; }
+
+/* ── 事件日志 ── */
+.event-list { font-size: 12px; color: #8b949e; }
+.event-item { padding: 3px 0; border-bottom: 1px solid #21262d; }
+.event-time { color: #484f58; margin-right: 8px; }
+.event-type { color: #58a6ff; margin-right: 8px; }
+
+/* ── 空状态 ── */
+.empty { text-align: center; padding: 20px; color: #484f58; font-size: 13px; }
+
+/* ── 状态圆点 ── */
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
+.dot.running { background: #58a6ff; animation: pulse 1.5s infinite; }
+.dot.done { background: #3fb950; }
+.dot.failed { background: #f85149; }
+.dot.pending { background: #484f58; }
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .4; } }
+
+/* ── 操作按钮 ── */
+.act-btn {
+  background: transparent; border: 1px solid #30363d; border-radius: 4px;
+  color: #8b949e; cursor: pointer; font-size: 12px; padding: 2px 6px;
+  line-height: 1.4;
+}
+.act-btn:hover { background: #21262d; color: #cdd6f4; }
+.act-btn.danger:hover { background: #3d1f1f; color: #f85149; border-color: #f85149; }
+
+/* ── 动态面板区 ── */
+.dynamic-area {
+  background: #0d1117;
+  border: 1px dashed #30363d;
+  border-radius: 8px;
+  min-height: 120px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #484f58;
+  font-size: 13px;
+}
+.dynamic-area.active {
+  border-style: solid;
+  background: #161b22;
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="panel-grid" :class="{ many: panels.length > 3 }">
+    <div v-for="p in visiblePanels" :key="p.id"
+         class="panel" :class="{ collapsed: p.collapsed }"
+         :style="p.width > 1 ? { gridColumn: `span ${p.width}` } : {}">
+      <div class="panel-header" @click="toggleCollapse(p.id)">
+        <span class="panel-title">{{ p.name }}</span>
+        <span class="panel-toggle">{{ p.collapsed ? '▶' : '▼' }}</span>
+      </div>
+      <div class="panel-body">
+        <!-- 任务面板 -->
+        <div v-if="p.id === 'tasks'">
+          <div v-if="tasks.length === 0" class="empty">暂无任务</div>
+          <div style="margin-bottom:8px;text-align:right;" v-if="tasks.length > 0">
+            <button class="act-btn danger" @click="clearAllTasks">🗑 清除全部</button>
+          </div>
+          <div v-for="t in tasks" :key="t.id" style="margin-bottom: 16px; position:relative;">
+            <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;">
+              <span class="dot" :class="t.status"></span>
+              <strong style="font-size:14px; flex:1;">{{ t.goal }}</strong>
+              <span style="font-size:12px;color:#8b949e;">{{ t.progress }}%</span>
+              <button class="act-btn" @click="cancelTask(t.id)" title="取消">⏹</button>
+              <button class="act-btn danger" @click="removeTask(t.id)" title="删除">✕</button>
+            </div>
+            <div class="progress-bar">
+              <div class="progress-fill" :class="t.status" :style="{ width: t.progress + '%' }"></div>
+            </div>
+            <ul class="step-list">
+              <li v-for="s in t.steps" :key="s.id" class="step-item">
+                <span class="step-icon">{{ stepIcon(s.status) }}</span>
+                <span class="step-name" :class="s.status">{{ s.name }}</span>
+              </li>
+            </ul>
+          </div>
+        </div>
+        <!-- 事件面板 -->
+        <div v-if="p.id === 'events'">
+          <div v-if="events.length === 0" class="empty">暂无事件</div>
+          <div class="event-list">
+            <div v-for="e in events" :key="e.time + e.type" class="event-item">
+              <span class="event-time">{{ e.time }}</span>
+              <span class="event-type">{{ e.type }}</span>
+              <span>{{ e.detail }}</span>
+            </div>
+          </div>
+        </div>
+        <!-- 占位面板（其他面板由 LLM 动态加载） -->
+        <div v-if="p.id === 'dynamic'">
+          <div class="dynamic-area">
+            等待 AI 助手加载交互面板...
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const { createApp, ref, onMounted } = Vue;
+
+createApp({
+  setup() {
+    const tasks = ref([]);
+    const events = ref([]);
+    const panels = ref([
+      { id: 'tasks', name: '📋 任务', visible: true, collapsed: false, width: 1 },
+      { id: 'events', name: '📡 事件', visible: true, collapsed: false, width: 1 },
+      { id: 'dynamic', name: '🧩 交互', visible: true, collapsed: false, width: 2 },
+    ]);
+
+    const visiblePanels = ref([]);
+
+    // 初始化时立即填充可见面板
+    function initVisible() {
+      visiblePanels.value = panels.value.filter(p => p.visible);
+    }
+    initVisible();
+
+    function updateVisible() {
+      visiblePanels.value = panels.value.filter(p => p.visible);
+    }
+
+    function toggleCollapse(id) {
+      const p = panels.value.find(x => x.id === id);
+      if (p) { p.collapsed = !p.collapsed; updateVisible(); }
+    }
+
+    function stepIcon(status) {
+      const icons = { done: '✅', running: '⏳', failed: '❌', waiting: '⬜' };
+      return icons[status] || '⬜';
+    }
+
+    async function cancelTask(id) {
+      await fetch(`/api/tasks/${id}/cancel`, { method: 'POST' });
+      refresh();
+    }
+    async function removeTask(id) {
+      if (confirm('确认删除此任务？')) {
+        await fetch(`/api/tasks/${id}`, { method: 'DELETE' });
+        refresh();
+      }
+    }
+    async function clearAllTasks() {
+      if (confirm('确认清除所有任务？此操作不可恢复。')) {
+        await fetch('/api/tasks/clear', { method: 'POST' });
+        refresh();
+      }
+    }
+
+    async function refresh() {
+      try {
+        const resp = await fetch('/api/status');
+        const data = await resp.json();
+        tasks.value = data.tasks || [];
+        events.value = (data.events || []).reverse();
+        if (data.panels && data.panels.length > 0) {
+          panels.value = data.panels;
+          updateVisible();
+        }
+      } catch (e) {
+        // 静默重试，服务器可能还未就绪
+      }
+    }
+
+    onMounted(() => {
+      refresh();
+      setInterval(refresh, 2000);  // 每 2 秒轮询
+    });
+
+    return { tasks, events, panels, visiblePanels, toggleCollapse, stepIcon, cancelTask, removeTask, clearAllTasks };
+  }
+}).mount('#app');
+</script>
+</body>
+</html>

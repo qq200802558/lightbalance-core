@@ -1,0 +1,40 @@
+{
+  "name": "draft_一个个工中安作计",
+  "description": "请使用 start_plan 创建一个工作计划，将 Plaw 部署到我的 WSL2 Ubuntu（IP: 172.25.",
+  "category": "草稿",
+  "author": "Plaw 自动生成",
+  "version": "0.1",
+  "status": "draft",
+  "source_pattern": {
+    "count": 3,
+    "tools": [
+      "complete_step"
+    ],
+    "examples": [
+      "请使用 start_plan 创建一个工作计划，将 Plaw 部署到我的 WSL2 Ubuntu（IP: 172.25.235.160）。先在 WSL 中安装 openssh-server 并启动 S"
+    ]
+  },
+  "input_schema": {
+    "type": "object",
+    "properties": {},
+    "required": []
+  },
+  "output_schema": {
+    "type": "object",
+    "properties": {
+      "result": {
+        "type": "string",
+        "description": "执行结果"
+      }
+    },
+    "required": [
+      "result"
+    ]
+  },
+  "steps": [
+    {
+      "tool": "complete_step",
+      "args": {}
+    }
+  ]
+}

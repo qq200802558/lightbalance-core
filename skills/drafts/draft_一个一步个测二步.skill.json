@@ -1,0 +1,41 @@
+{
+  "name": "draft_一个一步个测二步",
+  "description": "创建一个测试计划，第一步打印 hello，第二步打印 world",
+  "category": "草稿",
+  "author": "Plaw 自动生成",
+  "version": "0.1",
+  "status": "draft",
+  "source_pattern": {
+    "count": 3,
+    "tools": [
+      "complete_step"
+    ],
+    "examples": [
+      "创建一个测试计划，第一步打印 hello，第二步打印 world",
+      "创建一个测试计划：第一步打印 hello2，第二步打印 world2"
+    ]
+  },
+  "input_schema": {
+    "type": "object",
+    "properties": {},
+    "required": []
+  },
+  "output_schema": {
+    "type": "object",
+    "properties": {
+      "result": {
+        "type": "string",
+        "description": "执行结果"
+      }
+    },
+    "required": [
+      "result"
+    ]
+  },
+  "steps": [
+    {
+      "tool": "complete_step",
+      "args": {}
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+__pycache__/
+*.pyc
+config.json
+screenshots/
+venv/
+.env
+*.spec
+dist/
+build/
+
+# 密钥文件（存放在用户文档目录，本地文件不应被上传）
+**/*.key
+**/*.secret
+**/secret_keys.json
+**/git_token.json
+
+# 归档备份链（自动备份嵌套过深，不入仓）
+archive/backups/
+
+# 虚拟环境
+.venv/
+.env/
+
+# 本地配置
+local_config.json
+settings_local.json

@@ -1,0 +1,84 @@
+{
+  "loop_id": "20260520_112914_434679",
+  "started_at": "2026-05-20T11:29:14.434747",
+  "ended_at": "2026-05-20T11:29:14.448758",
+  "input_sources": [
+    "user_text"
+  ],
+  "input_contents": [
+    "检测自我状态"
+  ],
+  "tasks_generated": 1,
+  "tasks_completed": 1,
+  "tasks_failed": 0,
+  "tools_used": [
+    "get_system_status"
+  ],
+  "tool_results": [
+    {
+      "tool": "get_system_status",
+      "result": "{'running': False, 'input_buffer_size': 2, 'has_urgent': False, 'pending_tasks': 1, 'running_tasks': 0, 'archive_stats': {'total_loops': 228, 'completed': 226, 'interrupted': 0, 'most_used_tools': ['self_check', 'get_system_load'], 'recent_input_sample': '自检'}, 'llm_available': True, 'current_provider': 'deepseek', 'log_summary': {'total_requests': 74, 'by_layer': {'input': 74, 'center': 74, 'action': 75, 'output': 72, 'archive': 72}, 'by_type': {'general_dialogue': 63, 'self_proof': 3, 'archite",
+      "timestamp": "2026-05-20T11:29:14.440756"
+    }
+  ],
+  "outputs": [
+    {
+      "type": "json",
+      "content": {
+        "type": "tool_result",
+        "tool": "get_system_status",
+        "result": {
+          "running": false,
+          "input_buffer_size": 2,
+          "has_urgent": false,
+          "pending_tasks": 1,
+          "running_tasks": 0,
+          "archive_stats": {
+            "total_loops": 228,
+            "completed": 226,
+            "interrupted": 0,
+            "most_used_tools": [
+              "self_check",
+              "get_system_load"
+            ],
+            "recent_input_sample": "自检"
+          },
+          "llm_available": true,
+          "current_provider": "deepseek",
+          "log_summary": {
+            "total_requests": 74,
+            "by_layer": {
+              "input": 74,
+              "center": 74,
+              "action": 75,
+              "output": 72,
+              "archive": 72
+            },
+            "by_type": {
+              "general_dialogue": 63,
+              "self_proof": 3,
+              "architecture_query": 2,
+              "help_request": 1,
+              "modification_request": 5
+            },
+            "errors": 0,
+            "start_time": "2026-05-20T00:04:23.739069",
+            "last_time": "2026-05-20T11:29:14.435114"
+          },
+          "rules_summary": {
+            "total_rules": 0,
+            "rule_names": [],
+            "total_operations": 0,
+            "history_count": 0,
+            "last_modified": null
+          }
+        },
+        "execution_time": 0.004156
+      },
+      "rendered": "{'type': 'tool_result', 'tool': 'get_system_status', 'result': {'running': False, 'input_buffer_size': 2, 'has_urgent': False, 'pending_tasks': 1, 'running_tasks': 0, 'archive_stats': {'total_loops': 228, 'completed': 226, 'interrupted': 0, 'most_used_tools': ['self_check', 'get_system_load'], 'recent_input_sample': '自检'}, 'llm_available': True, 'current_provider': 'deepseek', 'log_summary': {'total_requests': 74, 'by_layer': {'input': 74, 'center': 74, 'action': 75, 'output': 72, 'archive': 72}, 'by_type': {'general_dialogue': 63, 'self_proof': 3, 'architecture_query': 2, 'help_request': 1, 'modification_request': 5}, 'errors': 0, 'start_time': '2026-05-20T00:04:23.739069', 'last_time': '2026-05-20T11:29:14.435114'}, 'rules_summary': {'total_rules': 0, 'rule_names': [], 'total_operations': 0, 'history_count': 0, 'last_modified': None}}, 'execution_time': 0.004156}"
+    }
+  ],
+  "final_state": "completed",
+  "self_reflection": null,
+  "metadata": {}
+}

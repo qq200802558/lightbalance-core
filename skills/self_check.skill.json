@@ -1,0 +1,30 @@
+{
+  "name": "self_check",
+  "description": "项目自检：模块完整性、工具注册数、目录结构、配置、工作计划",
+  "category": "系统管理",
+  "author": "Plaw 系统",
+  "version": "1.2",
+  "input_schema": {
+    "type": "object",
+    "properties": {},
+    "required": []
+  },
+  "output_schema": {
+    "type": "object",
+    "properties": {
+      "report": {
+        "type": "string",
+        "description": "自检结果文本"
+      }
+    },
+    "required": ["report"]
+  },
+  "steps": [
+    {
+      "tool": "run_python_code",
+      "args": {
+        "code": "import os,json,sys\ntry:\n root=[p for p in[os.getcwd(),os.path.expanduser('~/Desktop/plaw')]if os.path.isfile(os.path.join(p,'config.py'))][0]\nexcept:root=os.getcwd()\nr=lambda p:os.path.join(root,p.replace('/',os.sep))\n\n# 1. 模块\nmods={'config':'config.py','core.llm':'core/llm.py','core.agent':'core/agent.py','core.base_tools':'core/base_tools.py','core.tools':'core/tools/__init__.py','core.plan_manager':'core/plan_manager.py','core.skill_engine':'core/skill_engine.py','ui.main_window':'ui/main_window.py','ui.panels.chat_panel':'ui/panels/chat_panel.py','ui.panels.file_browser':'ui/panels/file_browser.py'}\nok=sum(1 for f in mods.values()if os.path.isfile(r(f)));miss=len(mods)-ok\n\n# 2. 工具\nfrom core.tools import tool_descriptions\nnames=[t['function']['name']for t in tool_descriptions()]\n\n# 3. 目录\ndirs=['core/tools/','ui/panels/','ui/widgets/','plans/','memory/','backups/','screenshots/']\ndir_ok=sum(1 for d in dirs if os.path.isdir(r(d)));dir_miss=len(dirs)-dir_ok\n\n# 4. 配置\ncfg=json.load(open(r('config.json'),'r',encoding='utf-8'))\np=cfg.get('llm_provider','?')\nm=cfg.get(f'{p}_model','?')\nk='✅'if cfg.get(f'{p}_api_key','')else'❌'\n\n# 5. 计划\nplan_path=r('plans/current_plan.json')\nif os.path.isfile(plan_path):\n plan=json.load(open(plan_path,'r',encoding='utf-8'))\n tasks=plan.get('tasks',[])\n done=sum(1 for t in tasks if t.get('status')=='completed')\n print(f'Plaw ⚕️ {ok}/{len(mods)}模块 ✅ {len(names)}工具 ✅ {dir_ok}/{len(dirs)}目录 ✅ {p}={m} key{k} ✅ {done}/{len(tasks)}任务')\nelse:\n print(f'Plaw ⚕️ {ok}/{len(mods)}模块 ✅ {len(names)}工具 ✅ {dir_ok}/{len(dirs)}目录 ✅ {p}={m} key{k}')\n# 如发现 MISS 追加详情\nif miss:print(f'⚠️ 缺失 {miss} 个模块：{[n for n,f in mods.items()if not os.path.isfile(r(f))]}')\nif dir_miss:print(f'⚠️ 缺失 {dir_miss} 个目录：{[d for d in dirs if not os.path.isdir(r(d))]}')"
+      }
+    }
+  ]
+}

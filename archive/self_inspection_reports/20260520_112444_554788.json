@@ -1,0 +1,39 @@
+{
+  "timestamp": "2026-05-20T11:24:44.554305",
+  "type": "startup_self_inspection",
+  "rules": {
+    "total": 0,
+    "names": [],
+    "history_count": 0,
+    "operations_count": 0,
+    "last_modified": null
+  },
+  "operations": [],
+  "logs": {
+    "total_requests": 71,
+    "by_layer": {
+      "input": 71,
+      "center": 71,
+      "action": 69,
+      "output": 69,
+      "archive": 69
+    },
+    "by_type": {
+      "general_dialogue": 60,
+      "self_proof": 3,
+      "architecture_query": 2,
+      "help_request": 1,
+      "modification_request": 5
+    },
+    "errors": 0
+  },
+  "archive": {
+    "total_loops": 226,
+    "completed": 224,
+    "interrupted": 0,
+    "most_used_tools": [
+      "get_system_load"
+    ],
+    "recent_input_sample": "我感觉是不对的，这可能还是有问题，没有做到真的，按照道理应该是没有这么多提示词才对"
+  }
+}
