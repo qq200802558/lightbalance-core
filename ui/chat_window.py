@@ -5,7 +5,9 @@
 import sys
 import os
 import json
+import re
 from datetime import datetime
+import mistune
 
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, 
@@ -13,12 +15,14 @@ from PySide6.QtWidgets import (
     QSplitter, QFrame, QComboBox, QSpinBox,
     QCheckBox, QDialog, QGroupBox, QSlider,
     QProgressBar, QStatusBar, QToolButton, QToolBar, 
-    QTabWidget, QTreeWidget, QTreeWidgetItem, QColorDialog
+    QTabWidget, QTreeWidget, QTreeWidgetItem, QColorDialog,
+    QSizePolicy, QListWidget, QListWidgetItem, QScrollArea,
+    QDockWidget
 )
-from PySide6.QtCore import Qt, QThread, Signal, Slot, QSettings, QTimer, QPointF, QRectF
+from PySide6.QtCore import Qt, QThread, Signal, Slot, QSettings, QTimer, QPointF, QRectF, QEvent
 from PySide6.QtGui import (QIcon, QTextCursor, QColor, QAction, QTextBlockFormat,
                            QPainter, QPen, QBrush, QLinearGradient, QRadialGradient,
-                           QFont)
+                           QFont, QGuiApplication, QTextDocument)
 
 # 添加路径
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -26,6 +30,73 @@ sys.path.insert(0, ROOT_DIR)
 
 from core.five_elements import FiveElementsAgent
 from config import load_config
+
+CONVERSATIONS_DIR = os.path.join(ROOT_DIR, "conversations")
+AUTO_SAVE_FILE = os.path.join(CONVERSATIONS_DIR, "auto_save.json")
+
+KATEX_DIR = os.path.join(ROOT_DIR, "assets", "katex")
+KATEX_CSS = f"file:///{KATEX_DIR.replace(chr(92), '/')}/katex.min.css"
+KATEX_JS = f"file:///{KATEX_DIR.replace(chr(92), '/')}/katex.min.js"
+
+LATEX_TO_UNICODE = {
+    r"\sum": "∑", r"\int": "∫", r"\infty": "∞",
+    r"\to": "→", r"\rightarrow": "→", r"\leftarrow": "←",
+    r"\Rightarrow": "⇒", r"\Leftarrow": "⇐",
+    r"\alpha": "α", r"\beta": "β", r"\gamma": "γ", r"\delta": "δ",
+    r"\pi": "π", r"\theta": "θ", r"\lambda": "λ", r"\mu": "μ",
+    r"\sigma": "σ", r"\phi": "φ", r"\omega": "ω",
+    r"\leq": "≤", r"\geq": "≥", r"\neq": "≠", r"\approx": "≈",
+    r"\times": "×", r"\div": "÷", r"\pm": "±", r"\mp": "∓",
+    r"\cdot": "·", r"\sqrt": "√", r"\partial": "∂",
+    r"\nabla": "∇", r"\forall": "∀", r"\exists": "∃",
+    r"\in": "∈", r"\notin": "∉", r"\subset": "⊂", r"\supset": "⊃",
+    r"\cup": "∪", r"\cap": "∩", r"\emptyset": "∅",
+}
+
+BLOCK_MATH_PATTERN = re.compile(r'\$\$(.+?)\$\$', re.DOTALL)
+INLINE_MATH_PATTERN = re.compile(r'\$(.+?)\$', re.DOTALL)
+
+
+def latex_to_unicode(formula: str) -> str:
+    """将 LaTeX 公式转换为 Unicode 符号"""
+    result = formula
+    for latex, unicode_char in LATEX_TO_UNICODE.items():
+        result = result.replace(latex, unicode_char)
+    result = result.replace("{", "").replace("}", "")
+    result = result.replace("\\", "")
+    return result
+
+
+def render_content(content: str) -> str:
+    """渲染 Markdown + LaTeX 内容"""
+    if not content:
+        return ""
+
+    def replace_block_math(match):
+        formula = match.group(1)
+        return f'<div class="math-block" style="text-align:center; margin:8px 0;">{latex_to_unicode(formula)}</div>'
+
+    def replace_inline_math(match):
+        formula = match.group(1)
+        return f'<span class="math-inline">{latex_to_unicode(formula)}</span>'
+
+    processed = BLOCK_MATH_PATTERN.sub(replace_block_math, content)
+    processed = INLINE_MATH_PATTERN.sub(replace_inline_math, processed)
+
+    from mistune import Markdown, HTMLRenderer
+    from mistune.plugins.table import table
+    md = Markdown(renderer=HTMLRenderer(escape=False))
+    md.use(table)
+    html = md(processed)
+
+    html = html.replace('<code>', '<code style="background:#f5f5f5; padding:2px 6px; border-radius:4px; font-family:Consolas, monospace;">')
+    html = html.replace('<pre>', '<pre style="background:#f5f5f5; padding:12px; border-radius:8px; overflow-x:auto;">')
+    html = html.replace('<blockquote>', '<blockquote style="border-left:4px solid #9c27b0; margin:8px 0; padding-left:16px; color:#666;">')
+    html = html.replace('<table>', '<table style="border-collapse:collapse; margin:8px 0; border:1px solid #ddd; width:100%;">')
+    html = html.replace('<th>', '<th style="border:1px solid #ddd; padding:8px; text-align:left; background:#f5f5f5;">')
+    html = html.replace('<td>', '<td style="border:1px solid #ddd; padding:8px;">')
+
+    return html
 
 
 class ChatWorker(QThread):
@@ -89,7 +160,6 @@ class FlowPipelineWidget(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setFixedHeight(130)
-        self.setMinimumWidth(500)
 
         self._state = self.STATE_IDLE
         self._active_step = -1
@@ -222,11 +292,12 @@ class FlowPipelineWidget(QWidget):
         p.setRenderHint(QPainter.Antialiasing)
 
         w = self.width()
-        margin_x = 30
-        node_w = 72
-        node_h = 36
+        margin_x = 20
+        node_w = 58
+        node_h = 28
         gap = (w - 2 * margin_x - 5 * node_w) / 4
-        y_center = 38
+        gap = max(gap, 6)
+        y_center = 32
 
         node_positions = []
         for i in range(5):
@@ -272,18 +343,18 @@ class FlowPipelineWidget(QWidget):
             # 节点文字
             p.setPen(Qt.white if i in self._completed_steps or i == self._active_step else QColor("#666"))
             font = p.font()
-            font.setPointSize(9)
+            font.setPointSize(8)
             font.setBold(True)
             p.setFont(font)
             p.drawText(QRectF(nx, ny, node_w, node_h), Qt.AlignCenter, self.LAYER_NAMES[i])
 
             # 已完成节点的勾
             if i in self._completed_steps:
-                p.setPen(QPen(QColor("#fff"), 2))
-                cx = nx + node_w - 12
-                cy = ny + 6
-                p.drawLine(QPointF(cx - 4, cy), QPointF(cx, cy + 4))
-                p.drawLine(QPointF(cx, cy + 4), QPointF(cx + 6, cy - 3))
+                p.setPen(QPen(QColor("#fff"), 1.5))
+                cx = nx + node_w - 10
+                cy = ny + 5
+                p.drawLine(QPointF(cx - 3, cy), QPointF(cx, cy + 3))
+                p.drawLine(QPointF(cx, cy + 3), QPointF(cx + 5, cy - 2))
 
         # ── 3. 绘制流动粒子 ──
         if self._state == self.STATE_FLOWING and 0 <= self._active_step < 4:
@@ -751,6 +822,7 @@ class ChatWindow(QMainWindow):
         super().__init__()
         self._agent = None
         self._chat_worker = None
+        self._conversation_log = []
         self._settings = QSettings("LightBalance", "Chat")
         self._config = {
             "font_size": self._settings.value("font_size", 14, int),
@@ -763,10 +835,33 @@ class ChatWindow(QMainWindow):
             "show_timestamp": self._settings.value("show_timestamp", True, bool),
             "show_avatars": self._settings.value("show_avatars", True, bool)
         }
+
+        self._user_message_positions = []
+        self._user_message_index = 0
         
+        self._llm_sent_count = 0
+        self._llm_sent_bytes = 0
+        self._llm_last_sent_preview = ""
+        self._llm_received_count = 0
+        self._llm_received_bytes = 0
+        self._llm_last_received_preview = ""
+        self._llm_current_provider = ""
+        self._llm_current_model = ""
+        self._llm_current_address = ""
+
+        self._dock_buttons = {}
+        self._drag_data = None
+
+        self._dock_layout_timer = QTimer(self)
+        self._dock_layout_timer.setSingleShot(True)
+        self._dock_layout_timer.setInterval(800)
+        self._dock_layout_timer.timeout.connect(self._save_dock_layout)
+
         self._init_agent()
         self._setup_ui()
         self._start_worker()
+        self._load_conversation()
+        self._push_initial_status()
         
     def _init_agent(self):
         print("[INFO] 初始化五元素Agent...")
@@ -780,23 +875,98 @@ class ChatWindow(QMainWindow):
     
     def _setup_ui(self):
         self.setWindowTitle("轻衡系统 · 五元素闭环神经系统")
-        self.setMinimumSize(1000, 600)
-        self.setGeometry(100, 100, 1100, 700)
+        self.setMinimumSize(1440, 600)
+        
+        # 获取屏幕可用区域（扣除任务栏）
+        available_geometry = QGuiApplication.primaryScreen().availableGeometry()
+        screen_width = available_geometry.width()
+        screen_height = available_geometry.height()
+        
+        # 设置窗口宽度和高度
+        window_width = min(1440, screen_width)
+        window_height = screen_height-80
+        self.resize(window_width, window_height)
+        
+        # 居中显示（基于可用区域）
+        x = available_geometry.x() + (screen_width - window_width) // 2
+        y = available_geometry.y() + (screen_height - window_height) // 2
+        self.move(x, y)
         
         # 工具栏
         toolbar = QToolBar()
+        toolbar.setObjectName("toolbar_main")
         toolbar.setMovable(False)
+        toolbar.setStyleSheet("""
+            QToolBar {
+                spacing: 2px;
+                padding: 1px 2px;
+            }
+            QToolButton {
+                padding: 3px 6px;
+                border: none;
+                border-radius: 3px;
+                font-size: 11px;
+            }
+            QToolButton:hover {
+                background-color: #e0e0e0;
+            }
+            QToolButton:checked {
+                background-color: #d0e8ff;
+                color: #1565c0;
+                font-weight: 600;
+            }
+        """)
         self.addToolBar(toolbar)
         
         self._config_btn = QToolButton()
         self._config_btn.setIcon(QIcon.fromTheme("preferences-system"))
-        self._config_btn.setText("设置")
+        self._config_btn.setText("⚙ 设置")
         self._config_btn.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
         self._config_btn.setToolTip("设置 (F6)")
         self._config_btn.clicked.connect(self._show_config)
         toolbar.addWidget(self._config_btn)
         
         toolbar.addSeparator()
+        
+        self._clear_btn = QToolButton()
+        self._clear_btn.setText("🗑 清空")
+        self._clear_btn.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+        self._clear_btn.setToolTip("清空聊天")
+        self._clear_btn.clicked.connect(self._clear_chat)
+        toolbar.addWidget(self._clear_btn)
+        
+        toolbar.addSeparator()
+        
+        # 面板切换区（复选框风格）
+        panel_label = QLabel("面板:")
+        panel_label.setStyleSheet("font-size: 11px; color: #555; padding: 0 2px;")
+        toolbar.addWidget(panel_label)
+        
+        self._dock_actions = {}
+        self._dock_buttons = {}
+        dock_configs = [
+            ("history",   "📋 输入历史"),
+            ("system",    "📊 系统状态"),
+            ("llm",       "🔗 LLM通信"),
+            ("prompt",    "📝 Prompt审查"),
+        ]
+        for key, label in dock_configs:
+            action = QAction(label, self)
+            action.setCheckable(True)
+            action.setChecked(True)
+            action.toggled.connect(lambda checked, k=key: self._sync_dock_from_menu(k, checked))
+            self._dock_actions[key] = action
+
+            btn = QToolButton()
+            btn.setText(label)
+            btn.setCheckable(True)
+            btn.setChecked(True)
+            btn.setToolButtonStyle(Qt.ToolButtonTextOnly)
+            btn.setContextMenuPolicy(Qt.NoContextMenu)
+            btn.clicked.connect(lambda checked=False, k=key: self._on_panel_clicked(k))
+            btn.installEventFilter(self)
+            toolbar.addWidget(btn)
+            self._dock_buttons[key] = btn
         
         # 添加菜单栏
         menubar = self.menuBar()
@@ -813,30 +983,20 @@ class ChatWindow(QMainWindow):
         exit_action.setShortcut("Ctrl+Q")
         exit_action.triggered.connect(self.close)
         
-        self._clear_btn = QToolButton()
-        self._clear_btn.setIcon(QIcon.fromTheme("edit-clear"))
-        self._clear_btn.setToolTip("清空聊天")
-        self._clear_btn.clicked.connect(self._clear_chat)
-        toolbar.addWidget(self._clear_btn)
+        # ── 中央聊天区域 ──
+        chat_central = QWidget()
+        central_layout = QVBoxLayout(chat_central)
+        central_layout.setContentsMargins(4, 4, 4, 4)
+        central_layout.setSpacing(4)
+
+        chat_splitter = QSplitter(Qt.Vertical)
+        chat_splitter.setStyleSheet("QSplitter::handle { background-color: #e0e0e0; }")
         
-        # 主布局
-        central_widget = QWidget()
-        self.setCentralWidget(central_widget)
-        main_layout = QHBoxLayout(central_widget)
-        main_layout.setContentsMargins(8, 8, 8, 8)
-        main_layout.setSpacing(8)
-        
-        # 左侧：聊天区域
-        left_splitter = QSplitter(Qt.Vertical)
-        left_splitter.setStyleSheet("QSplitter::handle { background-color: #e0e0e0; }")
-        
-        # 聊天历史
         self._chat_history = ChatTextEdit()
         self._chat_history.setReadOnly(True)
         self._update_chat_style()
-        left_splitter.addWidget(self._chat_history)
-        
-        # 输入区域
+        chat_splitter.addWidget(self._chat_history)
+
         input_frame = QFrame()
         input_frame.setStyleSheet("""
             QFrame {
@@ -848,15 +1008,20 @@ class ChatWindow(QMainWindow):
         """)
         input_layout = QHBoxLayout(input_frame)
         input_layout.setContentsMargins(8, 8, 8, 8)
-        
+
         self._input_edit = QTextEdit()
         self._input_edit.setPlaceholderText("输入消息...（支持多行文本，Ctrl+Enter 发送）")
-        self._input_edit.setMaximumHeight(120)
+        self._input_edit.setMinimumHeight(36)
+        self._input_edit.setMaximumHeight(200)
+        self._input_edit.setMinimumWidth(200)
+        self._input_edit.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
+        self._input_edit.setLineWrapMode(QTextEdit.WidgetWidth)
+        self._input_edit.setAcceptRichText(False)
         self._input_edit.setStyleSheet("""
             QTextEdit {
                 border: 1px solid #e0e0e0;
                 border-radius: 6px;
-                padding: 10px 14px;
+                padding: 8px 12px;
                 font-size: 14px;
                 background-color: #fafafa;
             }
@@ -866,7 +1031,9 @@ class ChatWindow(QMainWindow):
             }
         """)
         input_layout.addWidget(self._input_edit)
-        
+        self._input_edit.textChanged.connect(self._adjust_input_height)
+        self._adjust_input_height()
+
         send_btn = QPushButton("发送")
         send_btn.clicked.connect(self._send_message)
         send_btn.setShortcut("Ctrl+Return")
@@ -888,76 +1055,214 @@ class ChatWindow(QMainWindow):
             }
         """)
         input_layout.addWidget(send_btn)
-        
-        left_splitter.addWidget(input_frame)
-        
-        # ── 实时数据流管道（始终可见，位于输入区下方） ──
+
+        chat_splitter.addWidget(input_frame)
+        chat_splitter.setStretchFactor(0, 1)
+        chat_splitter.setStretchFactor(1, 0)
+
+        central_layout.addWidget(chat_splitter)
+        self.setCentralWidget(chat_central)
+
+        # ── 独立 Dock 面板 ──
+        dock_colors = {
+            "history": {"accent": "#2196F3", "bg": "#e3f2fd", "border": "rgba(33,150,243,0.25)", "border_bottom": "rgba(33,150,243,0.38)", "label": "📋 输入历史"},
+            "system":  {"accent": "#9C27B0", "bg": "#f3e5f5", "border": "rgba(156,39,176,0.25)", "border_bottom": "rgba(156,39,176,0.38)", "label": "📊 系统状态"},
+            "llm":     {"accent": "#009688", "bg": "#e0f2f1", "border": "rgba(0,150,136,0.25)", "border_bottom": "rgba(0,150,136,0.38)", "label": "🔗 LLM通信"},
+            "prompt":  {"accent": "#FF9800", "bg": "#fff3e0", "border": "rgba(255,152,0,0.25)", "border_bottom": "rgba(255,152,0,0.38)", "label": "📝 Prompt审查"},
+        }
+
+        def make_dock(key, widget, area):
+            colors = dock_colors[key]
+            dock = QDockWidget(colors["label"], self)
+            dock.setObjectName(f"dock_{key}")
+            dock.setFeatures(
+                QDockWidget.DockWidgetClosable |
+                QDockWidget.DockWidgetMovable |
+                QDockWidget.DockWidgetFloatable
+            )
+            dock.setStyleSheet(f"""
+                 QDockWidget {{
+                     font-size: 12px;
+                     color: #333;
+                     border: 1px solid {colors["border"]};
+                     border-top: none;
+                 }}
+                 QDockWidget::title {{
+                     background-color: {colors["bg"]};
+                     padding: 6px 12px;
+                     border-bottom: 1px solid {colors["border_bottom"]};
+                     border-left: 4px solid {colors["accent"]};
+                     font-weight: 600;
+                 }}
+             """)
+            dock.setWidget(widget)
+            dock.setMinimumWidth(400)
+            dock.visibilityChanged.connect(lambda visible, k=key: self._sync_dock_action(k, visible))
+            dock.dockLocationChanged.connect(lambda area, k=key: self._schedule_save_layout())
+            self.addDockWidget(area, dock)
+            return dock
+
+        # 系统状态（内含数据流管道）
         self._pipeline = FlowPipelineWidget()
-        pipeline_container = QFrame()
-        pipeline_container.setStyleSheet("""
-            QFrame {
-                background-color: #ffffff;
-                border: 1px solid #e8e8e8;
-                border-radius: 8px;
-                margin: 4px 0;
-            }
-        """)
-        pipe_layout = QVBoxLayout(pipeline_container)
-        pipe_layout.setContentsMargins(8, 4, 8, 4)
-        pipe_layout.addWidget(self._pipeline)
-        left_splitter.addWidget(pipeline_container)
-        
-        left_splitter.setStretchFactor(0, 1)
-        left_splitter.setStretchFactor(1, 0)
-        left_splitter.setStretchFactor(2, 0)
-        
-        # 右侧：状态面板
-        right_frame = QFrame()
-        right_frame.setStyleSheet("""
-            QFrame {
-                background-color: #fafafa;
-                border-radius: 8px;
-                border: 1px solid #e0e0e0;
-            }
-        """)
-        right_layout = QVBoxLayout(right_frame)
-        right_layout.setContentsMargins(8, 8, 8, 8)
-        
-        # 标签页
-        tab_widget = QTabWidget()
-        right_layout.addWidget(tab_widget)
-        
-        # 状态信息
-        self._status_panel = StatusPanel()
-        tab_widget.addTab(self._status_panel, "系统状态")
-        
-        # 管道历史（简化的运行记录视图）
-        self._flow_history = QTextEdit()
-        self._flow_history.setReadOnly(True)
-        self._flow_history.setStyleSheet("font-size: 12px; color: #555;")
-        self._flow_history.setPlainText("实时数据流管道已移至聊天区域底部。\n每次消息发送时，动画粒子将在五层间流动。")
-        tab_widget.addTab(self._flow_history, "数据流")
-        
-        # 闭环统计
-        self._stats_widget = LoopStatisticsWidget()
-        tab_widget.addTab(self._stats_widget, "闭环统计")
-        
+        self._system_status = SystemStatusPanel(self._pipeline)
+        self._sys_dock = make_dock("system", self._system_status, Qt.RightDockWidgetArea)
+
+        # LLM 通信
+        self._llm_comm = LLMCommunicationWidget()
+        self._llm_dock = make_dock("llm", self._llm_comm, Qt.RightDockWidgetArea)
+
         # Prompt 审查
         self._prompt_inspector = PromptInspectorWidget()
-        tab_widget.addTab(self._prompt_inspector, "Prompt 审查")
-        
-        main_layout.addWidget(left_splitter)
-        main_layout.addWidget(right_frame)
-        main_layout.setStretch(0, 3)
-        main_layout.setStretch(1, 1)
-        
-        # 状态栏
+        self._prompt_dock = make_dock("prompt", self._prompt_inspector, Qt.RightDockWidgetArea)
+
+        # 输入历史（左侧）
+        self._input_history = InputHistoryWidget()
+        self._input_history.message_clicked.connect(self._locate_message)
+        self._history_dock = make_dock("history", self._input_history, Qt.LeftDockWidgetArea)
+
+        # ── 状态栏 ──
         self._status_bar = QStatusBar()
         self.setStatusBar(self._status_bar)
         self._status_bar.showMessage("系统就绪")
         self._status_bar.setStyleSheet("QStatusBar { background-color: #f5f5f5; }")
-        
+
+        # ── 视图菜单：所有面板控制 + 布局管理 ──
+        view_menu = menubar.addMenu("视图")
+
+        self._all_docks = {
+            "history": self._history_dock,
+            "system":  self._sys_dock,
+            "llm":     self._llm_dock,
+            "prompt":  self._prompt_dock,
+        }
+
+        for key, label in dock_configs:
+            view_menu.addAction(self._dock_actions[key])
+
+        view_menu.addSeparator()
+        self._save_layout_action = QAction("💾 保存布局", self)
+        self._save_layout_action.triggered.connect(self._save_dock_layout)
+        view_menu.addAction(self._save_layout_action)
+
+        self._restore_layout_action = QAction("🔄 恢复默认布局", self)
+        self._restore_layout_action.triggered.connect(self._restore_dock_layout)
+        view_menu.addAction(self._restore_layout_action)
+
+        # 恢复保存的布局
+        self._restore_dock_layout()
+
         self._append_welcome_message()
+
+    def _on_panel_clicked(self, key: str):
+        """工具栏面板按钮左键点击——切换显示/隐藏"""
+        dock = self._all_docks.get(key)
+        btn = self._dock_buttons.get(key)
+        if not dock or not btn:
+            return
+
+        if dock.isVisible():
+            dock.hide()
+            btn.setChecked(False)
+        else:
+            dock.show()
+            dock.raise_()
+            btn.setChecked(True)
+
+    def _sync_dock_from_menu(self, key: str, checked: bool):
+        """视图菜单触发的面板显示/隐藏"""
+        dock = self._all_docks.get(key)
+        btn = self._dock_buttons.get(key)
+        if dock:
+            dock.setVisible(checked)
+        if btn:
+            btn.setChecked(checked)
+
+    def _sync_dock_action(self, key: str, visible: bool):
+        """面板可见性变化时同步工具栏按钮和菜单状态"""
+        dock = self._all_docks.get(key)
+        if dock:
+            action = self._dock_actions.get(key)
+            if action:
+                action.setChecked(visible)
+            btn = self._dock_buttons.get(key)
+            if btn:
+                btn.setChecked(visible)
+
+    def eventFilter(self, obj, event):
+        """拦截工具栏面板按钮的鼠标事件，实现四向滑动放置"""
+        if event.type() == QEvent.MouseButtonPress and event.button() == Qt.MouseButton.LeftButton:
+            for key, btn in self._dock_buttons.items():
+                if obj is btn:
+                    self._drag_data = {"key": key, "start": event.globalPosition().toPoint(), "dragged": False}
+                    break
+
+        elif event.type() == QEvent.MouseMove:
+            if self._drag_data and not self._drag_data["dragged"]:
+                pos = event.globalPosition().toPoint()
+                dx = pos.x() - self._drag_data["start"].x()
+                dy = pos.y() - self._drag_data["start"].y()
+                if abs(dx) > 40 or abs(dy) > 40:
+                    self._drag_data["dragged"] = True
+                    btn = self._dock_buttons.get(self._drag_data["key"])
+                    if btn:
+                        btn.blockSignals(True)
+                    if abs(dx) >= abs(dy):
+                        self._place_dock_by_direction(self._drag_data["key"], "right" if dx > 0 else "left")
+                    else:
+                        self._place_dock_by_direction(self._drag_data["key"], "down" if dy > 0 else "up")
+                    return True
+
+        elif event.type() == QEvent.MouseButtonRelease:
+            if self._drag_data:
+                if self._drag_data["dragged"]:
+                    btn = self._dock_buttons.get(self._drag_data["key"])
+                    if btn:
+                        btn.blockSignals(False)
+                    self._drag_data = None
+                    return True
+                self._drag_data = None
+
+        return super().eventFilter(obj, event)
+
+    def _place_dock_by_direction(self, key: str, direction: str):
+        """按住按钮滑动时放置面板到对应区域：left/right/up/down"""
+        dock = self._all_docks.get(key)
+        btn = self._dock_buttons.get(key)
+        if not dock or not btn:
+            return
+        area_map = {
+            "left": Qt.LeftDockWidgetArea,
+            "right": Qt.RightDockWidgetArea,
+            "up": Qt.TopDockWidgetArea,
+            "down": Qt.BottomDockWidgetArea,
+        }
+        area = area_map.get(direction, Qt.RightDockWidgetArea)
+        if dock.isFloating():
+            dock.setFloating(False)
+        self.addDockWidget(area, dock)
+        dock.show()
+        dock.raise_()
+        btn.setChecked(True)
+
+    def _schedule_save_layout(self):
+        """延迟自动保存布局（防抖）"""
+        self._dock_layout_timer.start()
+
+    def _save_dock_layout(self):
+        """保存 dock 布局状态（同时停止延迟计时器）"""
+        self._dock_layout_timer.stop()
+        state = self.saveState()
+        self._settings.setValue("dock_layout", state)
+
+    def _restore_dock_layout(self):
+        """恢复 dock 布局状态"""
+        state = self._settings.value("dock_layout")
+        if state:
+            self.restoreState(state)
+        else:
+            self.resizeDocks([self._sys_dock, self._llm_dock, self._prompt_dock], [300, 200, 200], Qt.Vertical)
+            self.resizeDocks([self._history_dock], [250], Qt.Horizontal)
+        self._status_bar.showMessage("布局已恢复")
     
     def _update_chat_style(self):
         """更新聊天样式"""
@@ -1057,6 +1362,24 @@ class ChatWindow(QMainWindow):
             self._chat_worker.error_occurred.connect(self._handle_error)
             self._chat_worker.start()
     
+    def _adjust_input_height(self):
+        """根据内容自动调整输入框高度"""
+        QTimer.singleShot(0, self._apply_input_height)
+
+    def _apply_input_height(self):
+        doc = self._input_edit.document()
+        doc.setTextWidth(self._input_edit.viewport().width())
+
+        doc_height = doc.size().height()
+        doc_margin = doc.documentMargin() * 2
+        padding = 16
+        border = self._input_edit.frameWidth() * 2
+
+        total = doc_height + doc_margin + padding + border
+        new_height = max(int(total), self._input_edit.minimumHeight())
+        new_height = min(new_height, self._input_edit.maximumHeight())
+        self._input_edit.setFixedHeight(new_height)
+    
     @Slot(str)
     def _send_message(self):
         text = self._input_edit.toPlainText().strip()
@@ -1066,10 +1389,15 @@ class ChatWindow(QMainWindow):
         # 检查是否是命令
         if self._handle_command(text):
             self._input_edit.clear()
+            self._input_edit.setFixedHeight(self._input_edit.minimumHeight())
             return
         
         self._input_edit.clear()
+        self._input_edit.setFixedHeight(self._input_edit.minimumHeight())
         self._append_message("用户", text)
+        self._llm_sent_count += 1
+        self._llm_sent_bytes += len(text.encode("utf-8"))
+        self._llm_last_sent_preview = text[:80] + "..." if len(text) > 80 else text
         self._status_bar.showMessage("处理中...")
         self._pipeline.start_flow(text)
         self._chat_worker.set_input(text)
@@ -1554,14 +1882,30 @@ class ChatWindow(QMainWindow):
             self._append_message("系统", "⚠️ 无法执行自检，代理未初始化")
     
     @Slot(str)
+    def _locate_message(self, msg_index):
+        """定位到聊天历史中的指定消息位置，滚动到最顶端显示"""
+        if msg_index < len(self._user_message_positions):
+            pos = self._user_message_positions[msg_index]
+            cursor = QTextCursor(self._chat_history.document())
+            cursor.setPosition(pos)
+            self._chat_history.setTextCursor(cursor)
+            self._chat_history.ensureCursorVisible()
+            self._chat_history.verticalScrollBar().setValue(
+                self._chat_history.verticalScrollBar().value() + self._chat_history.cursorRect(cursor).top()
+            )
+    
     def _handle_content_ready(self, content):
         """内容就绪——LLM返回结果后立即调用（不等归档）"""
-        self._append_message("秩序", content)
+        self._append_message("衡天", content)
         
         provider = "未知"
         if self._agent:
             status = self._agent.get_status()
             provider = status.get("current_provider", "未知")
+        
+        self._llm_received_count += 1
+        self._llm_received_bytes += len(content.encode("utf-8"))
+        self._llm_last_received_preview = content[:80] + "..." if len(content) > 80 else content
         
         self._pipeline.set_stage(1, "语义解析与决策", f"任务类型: dialogue")
         self._pipeline.set_stage(2, "调用推理引擎", f"模型: {provider}")
@@ -1572,8 +1916,6 @@ class ChatWindow(QMainWindow):
     @Slot(dict)
     def _handle_message(self, result):
         """闭环完成——归档层已就绪，收尾动画"""
-        # 内容已在 _handle_content_ready 中显示过
-        # 这里只做管道收尾：归档层标记完成
         content = result.get("content", str(result))
         QTimer.singleShot(200, lambda: self._pipeline.complete_flow(content))
         self._status_bar.showMessage("就绪")
@@ -1582,12 +1924,30 @@ class ChatWindow(QMainWindow):
     def _handle_prompt_built(self, messages):
         """Prompt 审查——显示发给 LLM 的实际消息体"""
         self._prompt_inspector.show_prompt(messages)
+        self._llm_sent_count += 1
+        sent_text = messages[-1].get("content", "") if messages else ""
+        self._llm_sent_bytes += len(sent_text.encode("utf-8"))
     
     @Slot(dict)
     def _handle_status_update(self, status):
-        self._status_panel.update_llm(status.get("llm_available", False), status.get("current_provider", "unknown"))
-        self._status_panel.update_running(status.get("running", False))
-        self._stats_widget.update_stats(status.get("archive_stats", {}))
+        provider = status.get("current_provider", "unknown")
+        model = status.get("current_model", "")
+        available = status.get("llm_available", False)
+        running = status.get("running", False)
+        archive_stats = status.get("archive_stats", {})
+        
+        self._llm_current_provider = provider
+        self._llm_current_model = model
+        
+        self._system_status.update_llm(available, provider, model)
+        self._system_status.update_running(running)
+        self._system_status.update_stats(archive_stats)
+        self._llm_comm.update_connection(provider, model, "", available)
+        self._llm_comm.update_data_stats(
+            self._llm_sent_count, self._llm_sent_bytes, self._llm_last_sent_preview,
+            self._llm_received_count, self._llm_received_bytes, self._llm_last_received_preview
+        )
+        self._input_history.refresh(self._conversation_log, self._user_message_index)
     
     @Slot(str)
     def _handle_error(self, error):
@@ -1607,6 +1967,8 @@ class ChatWindow(QMainWindow):
         cursor = self._chat_history.textCursor()
         cursor.movePosition(QTextCursor.End)
         
+        msg_position = cursor.position()
+        
         timestamp = datetime.now().strftime("%H:%M:%S")
         
         is_user = sender == "用户"
@@ -1617,56 +1979,52 @@ class ChatWindow(QMainWindow):
             bubble_color = "#f44336"
             text_color = "#ffffff"
         
-        # ── 头部：头像 + 名称 + 时间戳 ──
+        # ── 头部：标签 + 时间戳 ──
         header_parts = []
         if show_avatars:
-            avatar_color = "#f44336" if is_error else ("#03a9f4" if is_user else "#9c27b0")
-            avatar_char = sender[0] if sender else "?"
-            avatar_html = (
-                f'<span style="display:inline-block; width:28px; height:28px; '
-                f'line-height:28px; text-align:center; '
-                f'background-color:{avatar_color}; border-radius:50%; '
-                f'font-size:12px; font-weight:bold; color:white;">'
-                f'{avatar_char}</span>'
+            tag_color = "#f44336" if is_error else ("#03a9f4" if is_user else "#9c27b0")
+            tag_text = f"[{sender}输入]" if is_user else f"[{sender}输出]"
+            tag_html = (
+                f'<span style="display:inline-block; padding:2px 8px; '
+                f'background-color:{tag_color}; border-radius:4px; '
+                f'font-size:11px; font-weight:bold; color:white;">'
+                f'{tag_text}</span>'
             )
-            if is_user:
-                header_parts.append(avatar_html)
-            else:
-                header_parts.insert(0, avatar_html)
-        
-        name_html = (
-            f'<span style="font-weight:600; font-size:{font_size-1}px; '
-            f'color:{"#0288d1" if is_user else "#7b1fa2"}; '
-            f'vertical-align:middle; margin:0 4px;">{sender}</span>'
-        )
-        if is_user:
-            header_parts.append(name_html)
-        else:
-            header_parts.append(name_html)
+            header_parts.append(tag_html)
         
         if show_timestamp:
             ts_html = (
                 f'<span style="color:#9e9e9e; font-size:{font_size-3}px; '
-                f'vertical-align:middle; margin-left:4px;">{timestamp}</span>'
+                f'vertical-align:middle; margin-left:8px;">{timestamp}</span>'
             )
             header_parts.append(ts_html)
         
         header_line = " ".join(header_parts)
-        
-        border_radius = "18px 18px 4px 18px" if is_user else "18px 18px 18px 4px"
-        
+
+        border_radius = "12px 12px 4px 12px" if is_user else "12px 12px 12px 4px"
+        accent_color = "#03a9f4" if is_user else "#9c27b0"
+
+        rendered_content = render_content(content)
+        if not rendered_content.strip():
+            rendered_content = content.replace("\n", "<br>")
+
         html = (
-            f'<div style="margin-bottom:16px;">'
+            f'<div style="margin-bottom:24px; margin-top:8px;">'
             f'  <div style="max-width:75%; display:inline-block; text-align:left;">'
-            f'    <div style="margin-bottom:4px;">'
-            f'      {header_line}'
-            f'    </div>'
-            f'    <div style="'
-            f'background-color:{bubble_color}; color:{text_color}; '
-            f'border-radius:{border_radius}; '
-            f'padding:12px 16px; font-size:{font_size}px; line-height:1.6;">'
-            f'      {content.replace(chr(10), "<br>")}'
-            f'    </div>'
+            f'    <div style="margin-bottom:6px;">{header_line}</div>'
+            f'    <table style="border-collapse:collapse; margin:0; padding:0;">'
+            f'      <tr>'
+            f'        <td style="width:5px; background-color:{accent_color}; '
+            f'                   border-radius:{border_radius if is_user else "0 0 0 0"}; '
+            f'                   padding:0; margin:0; vertical-align:top;"></td>'
+            f'        <td style="background-color:{bubble_color}; color:{text_color}; '
+            f'                   border-radius:{border_radius}; '
+            f'                   padding:14px 18px; font-size:{font_size}px; line-height:1.6; '
+            f'                   box-shadow:0 2px 8px rgba(0,0,0,0.1);">'
+            f'          {rendered_content}'
+            f'        </td>'
+            f'      </tr>'
+            f'    </table>'
             f'  </div>'
             f'</div>'
         )
@@ -1674,14 +2032,162 @@ class ChatWindow(QMainWindow):
         cursor.insertHtml(html)
         cursor.insertBlock()
         fmt = QTextBlockFormat()
-        fmt.setAlignment(Qt.AlignRight if is_user else Qt.AlignLeft)
+        fmt.setAlignment(Qt.AlignLeft)  # 双方都左对齐
+        fmt.setTopMargin(8)
+        fmt.setBottomMargin(8)
         cursor.setBlockFormat(fmt)
         self._chat_history.setTextCursor(cursor)
-        
+
         if self._config["auto_scroll"]:
             self._chat_history.ensureCursorVisible()
+
+        role = "user" if is_user else "assistant"
+        self._conversation_log.append({"role": role, "sender": sender, "content": content, "timestamp": timestamp})
+        
+        if is_user:
+            self._user_message_positions.append(msg_position)
+            self._user_message_index = len(self._user_message_positions)
+        
+        self._save_conversation()
+
+    def _save_conversation(self):
+        """保存对话到自动保存文件"""
+        try:
+            os.makedirs(CONVERSATIONS_DIR, exist_ok=True)
+            with open(AUTO_SAVE_FILE, "w", encoding="utf-8") as f:
+                json.dump(self._conversation_log, f, ensure_ascii=False, indent=2)
+        except Exception as e:
+            print(f"[WARN] 保存对话失败: {e}")
+
+    def _load_conversation(self):
+        """加载自动保存的对话"""
+        if not os.path.isfile(AUTO_SAVE_FILE):
+            return
+        try:
+            with open(AUTO_SAVE_FILE, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            conv = data if isinstance(data, list) else data.get("conversation", [])
+            for entry in conv:
+                sender = entry.get("sender", "用户" if entry.get("role") == "user" else "衡天")
+                content = entry.get("content", "")
+                if content:
+                    self._conversation_log.append(entry)
+                    self._append_message_no_save(sender, content)
+            if conv:
+                self._status_bar.showMessage(f"📂 已恢复 {len(conv)} 条对话记录")
+            self._input_history.refresh(self._conversation_log, self._user_message_index)
+        except Exception as e:
+            print(f"[WARN] 恢复对话失败: {e}")
+
+    def _push_initial_status(self):
+        """启动时推送初始状态到所有面板"""
+        if self._agent:
+            status = self._agent.get_status()
+        else:
+            status = {}
+        
+        provider = status.get("current_provider", "unknown")
+        model = status.get("current_model", "")
+        available = status.get("llm_available", False)
+        running = status.get("running", False)
+        archive_stats = status.get("archive_stats", {})
+        session_id = status.get("session_start_time", "--")
+        
+        self._llm_current_provider = provider
+        self._llm_current_model = model
+        
+        self._system_status.update_llm(available, provider, model)
+        self._system_status.update_running(running)
+        self._system_status.update_stats(archive_stats)
+        self._system_status.update_session(session_id, len(self._conversation_log))
+        self._llm_comm.update_connection(provider, model, "", available)
+        self._input_history.refresh(self._conversation_log, self._user_message_index)
     
+    def _append_message_no_save(self, sender, content):
+        """添加消息但不保存（用于恢复历史记录）"""
+        font_size = self._config["font_size"]
+        user_color = self._config["user_color"]
+        user_text_color = self._config["user_text_color"]
+        assistant_color = self._config["assistant_color"]
+        assistant_text_color = self._config["assistant_text_color"]
+        show_timestamp = self._config["show_timestamp"]
+        show_avatars = self._config["show_avatars"]
+
+        cursor = self._chat_history.textCursor()
+        cursor.movePosition(QTextCursor.End)
+        
+        msg_position = cursor.position()
+
+        timestamp = datetime.now().strftime("%H:%M:%S")
+
+        is_user = sender == "用户"
+        bubble_color = user_color if is_user else assistant_color
+        text_color = user_text_color if is_user else assistant_text_color
+
+        header_parts = []
+        if show_avatars:
+            tag_color = "#03a9f4" if is_user else "#9c27b0"
+            tag_text = f"[{sender}输入]" if is_user else f"[{sender}输出]"
+            tag_html = (
+                f'<span style="display:inline-block; padding:2px 8px; '
+                f'background-color:{tag_color}; border-radius:4px; '
+                f'font-size:11px; font-weight:bold; color:white;">'
+                f'{tag_text}</span>'
+            )
+            header_parts.append(tag_html)
+        
+        if show_timestamp:
+            ts_html = (
+                f'<span style="color:#9e9e9e; font-size:{font_size-3}px; '
+                f'vertical-align:middle; margin-left:8px;">{timestamp}</span>'
+            )
+            header_parts.append(ts_html)
+
+        header_line = " ".join(header_parts)
+
+        border_radius = "12px 12px 4px 12px" if is_user else "12px 12px 12px 4px"
+        accent_color = "#03a9f4" if is_user else "#9c27b0"
+
+        html = (
+            f'<div style="margin-bottom:24px; margin-top:8px;">'
+            f'  <div style="max-width:75%; display:inline-block; text-align:left;">'
+            f'    <div style="margin-bottom:6px;">{header_line}</div>'
+            f'    <table style="border-collapse:collapse; margin:0; padding:0;">'
+            f'      <tr>'
+            f'        <td style="width:5px; background-color:{accent_color}; '
+            f'                   border-radius:{border_radius if is_user else "0 0 0 0"}; '
+            f'                   padding:0; margin:0; vertical-align:top;"></td>'
+            f'        <td style="background-color:{bubble_color}; color:{text_color}; '
+            f'                   border-radius:{border_radius}; '
+            f'                   padding:14px 18px; font-size:{font_size}px; line-height:1.6; '
+            f'                   box-shadow:0 2px 8px rgba(0,0,0,0.1);">'
+            f'          {render_content(content)}'
+            f'        </td>'
+            f'      </tr>'
+            f'    </table>'
+            f'  </div>'
+            f'</div>'
+        )
+
+        cursor.insertHtml(html)
+        cursor.insertBlock()
+        fmt = QTextBlockFormat()
+        fmt.setAlignment(Qt.AlignLeft)  # 双方都左对齐
+        fmt.setTopMargin(8)
+        fmt.setBottomMargin(8)
+        cursor.setBlockFormat(fmt)
+        self._chat_history.setTextCursor(cursor)
+
+        if self._config["auto_scroll"]:
+            self._chat_history.ensureCursorVisible()
+
+        if is_user:
+            self._user_message_positions.append(msg_position)
+            self._user_message_index = len(self._user_message_positions)
+
     def closeEvent(self, event):
+        self._save_dock_layout()
+        self._save_conversation()
         if self._chat_worker:
             self._chat_worker.stop()
             self._chat_worker.wait()
@@ -1700,10 +2206,6 @@ class PromptInspectorWidget(QWidget):
         layout = QVBoxLayout()
         layout.setContentsMargins(0, 0, 0, 0)
         self.setLayout(layout)
-
-        title = QLabel("<b>Prompt 审查</b>")
-        title.setStyleSheet("font-size: 14px; color: #333; padding-bottom: 8px;")
-        layout.addWidget(title)
 
         self._view = QTextEdit()
         self._view.setReadOnly(True)
@@ -1740,56 +2242,150 @@ class PromptInspectorWidget(QWidget):
         self._view.verticalScrollBar().setValue(0)
 
 
-class LoopStatisticsWidget(QWidget):
-    """闭环统计组件"""
-    
-    def __init__(self):
+class SystemStatusPanel(QWidget):
+    """系统状态面板——数据流管道置顶 + 重要状态 + 闭环统计置底，内部滚动"""
+
+    def __init__(self, pipeline_widget: FlowPipelineWidget):
         super().__init__()
+        self._pipeline = pipeline_widget
         self._setup_ui()
-    
+
     def _setup_ui(self):
         layout = QVBoxLayout()
         layout.setContentsMargins(0, 0, 0, 0)
         self.setLayout(layout)
-        
-        title = QLabel("<b>闭环统计</b>")
-        title.setStyleSheet("font-size: 14px; color: #333; padding-bottom: 12px;")
-        layout.addWidget(title)
-        
-        stats_grid = QVBoxLayout()
-        
+
+        scroll_area = QScrollArea()
+        scroll_area.setWidgetResizable(True)
+        scroll_area.setFrameShape(QFrame.NoFrame)
+        scroll_area.setStyleSheet("QScrollArea { border: none; background: transparent; }")
+        layout.addWidget(scroll_area)
+
+        scroll_content = QWidget()
+        scroll_content.setStyleSheet("background: transparent;")
+        scroll_layout = QVBoxLayout(scroll_content)
+        scroll_layout.setContentsMargins(4, 4, 4, 4)
+        scroll_layout.setSpacing(10)
+        scroll_area.setWidget(scroll_content)
+
+        # ── 1. 数据流管道（置顶，最重要的状态） ──
+        scroll_layout.addWidget(self._pipeline)
+
+        # ── 2. LLM 状态（重要） ──
+        llm_group = QFrame()
+        llm_group.setStyleSheet("""
+            QFrame {
+                border: 1px solid #e0e0e0;
+                border-radius: 8px;
+                padding: 12px;
+                background-color: white;
+            }
+        """)
+        llm_layout = QVBoxLayout(llm_group)
+        llm_title = QLabel("<b>🤖 LLM 状态</b>")
+        llm_title.setStyleSheet("font-size: 13px; color: #333; margin-bottom: 6px;")
+        llm_layout.addWidget(llm_title)
+
+        self._llm_status = QLabel("未连接")
+        self._llm_status.setStyleSheet("font-size: 14px; font-weight: 600; color: #f44336;")
+        llm_layout.addWidget(self._llm_status)
+
+        self._llm_provider = QLabel("")
+        self._llm_provider.setStyleSheet("font-size: 11px; color: #757575;")
+        llm_layout.addWidget(self._llm_provider)
+
+        self._llm_model = QLabel("")
+        self._llm_model.setStyleSheet("font-size: 11px; color: #757575;")
+        llm_layout.addWidget(self._llm_model)
+
+        scroll_layout.addWidget(llm_group)
+
+        # ── 3. 运行状态（重要） ──
+        run_group = QFrame()
+        run_group.setStyleSheet("""
+            QFrame {
+                border: 1px solid #e0e0e0;
+                border-radius: 8px;
+                padding: 12px;
+                background-color: white;
+            }
+        """)
+        run_layout = QVBoxLayout(run_group)
+        run_title = QLabel("<b>⚡ 运行状态</b>")
+        run_title.setStyleSheet("font-size: 13px; color: #333; margin-bottom: 6px;")
+        run_layout.addWidget(run_title)
+
+        self._run_status = QLabel("空闲")
+        self._run_status.setStyleSheet("font-size: 14px; font-weight: 600; color: #4caf50;")
+        run_layout.addWidget(self._run_status)
+
+        scroll_layout.addWidget(run_group)
+
+        # ── 4. 系统信息（一般重要） ──
+        info_group = QFrame()
+        info_group.setStyleSheet("""
+            QFrame {
+                border: 1px solid #e0e0e0;
+                border-radius: 8px;
+                padding: 12px;
+                background-color: white;
+            }
+        """)
+        info_layout = QVBoxLayout(info_group)
+        info_title = QLabel("<b>📊 系统信息</b>")
+        info_title.setStyleSheet("font-size: 13px; color: #333; margin-bottom: 6px;")
+        info_layout.addWidget(info_title)
+
+        self._session_label = QLabel("会话: --")
+        self._session_label.setStyleSheet("font-size: 11px; color: #757575;")
+        info_layout.addWidget(self._session_label)
+
+        self._conv_count_label = QLabel("对话数: 0")
+        self._conv_count_label.setStyleSheet("font-size: 11px; color: #757575;")
+        info_layout.addWidget(self._conv_count_label)
+
+        scroll_layout.addWidget(info_group)
+
+        # ── 5. 闭环统计（置底，相对不重要的状态） ──
+        stats_group = QFrame()
+        stats_group.setStyleSheet("""
+            QFrame {
+                border: 1px solid #e0e0e0;
+                border-radius: 8px;
+                padding: 12px;
+                background-color: white;
+            }
+        """)
+        stats_layout = QVBoxLayout(stats_group)
+        stats_title = QLabel("<b>🔄 闭环统计</b>")
+        stats_title.setStyleSheet("font-size: 13px; color: #333; margin-bottom: 8px;")
+        stats_layout.addWidget(stats_title)
+
         self._stat_items = [
             ("total", "总闭环数", "#333"),
             ("completed", "已完成", "#4caf50"),
             ("interrupted", "中断", "#f44336"),
             ("pending", "待处理", "#ff9800"),
         ]
-        
         self._stat_labels = {}
-        
         for key, name, color in self._stat_items:
             h_layout = QHBoxLayout()
-            
             label = QLabel(name)
             label.setStyleSheet("font-size: 12px; color: #666;")
             h_layout.addWidget(label)
-            
             value = QLabel("0")
             value.setStyleSheet(f"font-size: 16px; font-weight: 600; color: {color};")
             h_layout.addWidget(value)
             h_layout.addStretch()
-            
-            stats_grid.addLayout(h_layout)
+            stats_layout.addLayout(h_layout)
             self._stat_labels[key] = value
-        
-        layout.addLayout(stats_grid)
-        
-        layout.addSpacing(12)
-        
+
+        stats_layout.addSpacing(8)
+
         progress_label = QLabel("完成率")
         progress_label.setStyleSheet("font-size: 12px; color: #666;")
-        layout.addWidget(progress_label)
-        
+        stats_layout.addWidget(progress_label)
+
         self._progress = QProgressBar()
         self._progress.setRange(0, 100)
         self._progress.setValue(0)
@@ -1805,23 +2401,44 @@ class LoopStatisticsWidget(QWidget):
                 border-radius: 6px;
             }
         """)
-        layout.addWidget(self._progress)
-        
+        stats_layout.addWidget(self._progress)
+
         self._progress_value = QLabel("0%")
-        self._progress_value.setStyleSheet("font-size: 11px; color: #666; text-align: right;")
-        layout.addWidget(self._progress_value)
-    
-    def update_stats(self, stats):
+        self._progress_value.setStyleSheet("font-size: 11px; color: #666;")
+        stats_layout.addWidget(self._progress_value)
+
+        scroll_layout.addWidget(stats_group)
+        scroll_layout.addStretch()
+
+    def update_llm(self, available: bool, provider: str, model: str = ""):
+        if available:
+            self._llm_status.setText("已连接 ✓")
+            self._llm_status.setStyleSheet("font-size: 14px; font-weight: 600; color: #4caf50;")
+        else:
+            self._llm_status.setText("未连接")
+            self._llm_status.setStyleSheet("font-size: 14px; font-weight: 600; color: #f44336;")
+        self._llm_provider.setText(f"Provider: {provider}")
+        self._llm_model.setText(f"Model: {model}" if model else "")
+
+    def update_running(self, running: bool):
+        if running:
+            self._run_status.setText("运行中")
+            self._run_status.setStyleSheet("font-size: 14px; font-weight: 600; color: #ff9800;")
+        else:
+            self._run_status.setText("空闲")
+            self._run_status.setStyleSheet("font-size: 14px; font-weight: 600; color: #4caf50;")
+
+    def update_stats(self, stats: dict):
         total = stats.get("total_loops", 0)
         completed = stats.get("completed", 0)
         interrupted = stats.get("interrupted", 0)
         pending = stats.get("pending_tasks", 0)
-        
+
         self._stat_labels["total"].setText(str(total))
         self._stat_labels["completed"].setText(str(completed))
         self._stat_labels["interrupted"].setText(str(interrupted))
         self._stat_labels["pending"].setText(str(pending))
-        
+
         if total > 0:
             rate = int((completed / total) * 100)
             self._progress.setValue(rate)
@@ -1830,85 +2447,266 @@ class LoopStatisticsWidget(QWidget):
             self._progress.setValue(0)
             self._progress_value.setText("0%")
 
+    def update_session(self, session_id: str, conv_count: int):
+        self._session_label.setText(f"会话: {session_id}")
+        self._conv_count_label.setText(f"对话数: {conv_count}")
 
-class StatusPanel(QWidget):
-    """状态面板"""
-    
+
+class LLMCommunicationWidget(QWidget):
+    """LLM 通信数据动态展示面板"""
+
     def __init__(self):
         super().__init__()
+        self._connections = []
         self._setup_ui()
-    
+
     def _setup_ui(self):
         layout = QVBoxLayout()
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(12)
         self.setLayout(layout)
-        
-        # LLM 状态
-        llm_group = QFrame()
-        llm_group.setStyleSheet("""
-            QFrame {
-                border: 1px solid #e0e0e0;
-                border-radius: 8px;
-                padding: 12px;
-                background-color: white;
-            }
+
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)
+        scroll.setStyleSheet("QScrollArea { border: none; background: transparent; }")
+        layout.addWidget(scroll)
+
+        content = QWidget()
+        content.setStyleSheet("background: transparent;")
+        scroll_layout = QVBoxLayout(content)
+        scroll_layout.setContentsMargins(4, 4, 4, 4)
+        scroll_layout.setSpacing(10)
+        scroll.setWidget(content)
+
+        # ── 当前连接 ──
+        conn_group = QFrame()
+        conn_group.setStyleSheet("""
+            QFrame { border: 1px solid #e0e0e0; border-radius: 8px; padding: 12px; background-color: white; }
         """)
-        llm_layout = QVBoxLayout(llm_group)
-        
-        llm_title = QLabel("<b>LLM 状态</b>")
-        llm_title.setStyleSheet("font-size: 13px; color: #333; margin-bottom: 8px;")
-        llm_layout.addWidget(llm_title)
-        
-        self._llm_status = QLabel("未连接")
-        self._llm_status.setStyleSheet("font-size: 14px; font-weight: 600; color: #f44336;")
-        llm_layout.addWidget(self._llm_status)
-        
-        self._llm_provider = QLabel("")
-        self._llm_provider.setStyleSheet("font-size: 11px; color: #757575;")
-        llm_layout.addWidget(self._llm_provider)
-        
-        layout.addWidget(llm_group)
-        
-        # 运行状态
-        run_group = QFrame()
-        run_group.setStyleSheet("""
-            QFrame {
-                border: 1px solid #e0e0e0;
-                border-radius: 8px;
-                padding: 12px;
-                background-color: white;
-            }
+        conn_layout = QVBoxLayout(conn_group)
+        conn_title = QLabel("<b>🔗 当前连接</b>")
+        conn_title.setStyleSheet("font-size: 13px; color: #333; margin-bottom: 6px;")
+        conn_layout.addWidget(conn_title)
+
+        self._conn_provider = QLabel("Provider: --")
+        self._conn_provider.setStyleSheet("font-size: 12px; color: #555;")
+        conn_layout.addWidget(self._conn_provider)
+
+        self._conn_model = QLabel("Model: --")
+        self._conn_model.setStyleSheet("font-size: 12px; color: #555;")
+        conn_layout.addWidget(self._conn_model)
+
+        self._conn_address = QLabel("Address: --")
+        self._conn_address.setStyleSheet("font-size: 12px; color: #555;")
+        conn_layout.addWidget(self._conn_address)
+
+        self._conn_status = QLabel("状态: 未连接")
+        self._conn_status.setStyleSheet("font-size: 12px; font-weight: 600; color: #f44336;")
+        conn_layout.addWidget(self._conn_status)
+
+        scroll_layout.addWidget(conn_group)
+
+        # ── 多 LLM 连接列表（将来支持） ──
+        multi_group = QFrame()
+        multi_group.setStyleSheet("""
+            QFrame { border: 1px solid #e0e0e0; border-radius: 8px; padding: 12px; background-color: white; }
         """)
-        run_layout = QVBoxLayout(run_group)
-        
-        run_title = QLabel("<b>运行状态</b>")
-        run_title.setStyleSheet("font-size: 13px; color: #333; margin-bottom: 8px;")
-        run_layout.addWidget(run_title)
-        
-        self._run_status = QLabel("空闲")
-        self._run_status.setStyleSheet("font-size: 14px; font-weight: 600; color: #4caf50;")
-        run_layout.addWidget(self._run_status)
-        
-        layout.addWidget(run_group)
-    
-    def update_llm(self, available, provider):
+        multi_layout = QVBoxLayout(multi_group)
+        multi_title = QLabel("<b>📡 连接列表</b>")
+        multi_title.setStyleSheet("font-size: 13px; color: #333; margin-bottom: 6px;")
+        multi_layout.addWidget(multi_title)
+
+        self._conn_tree = QTreeWidget()
+        self._conn_tree.setHeaderLabels(["提供商", "模型", "状态"])
+        self._conn_tree.setColumnWidth(0, 70)
+        self._conn_tree.setColumnWidth(1, 100)
+        self._conn_tree.setRootIsDecorated(False)
+        self._conn_tree.setStyleSheet("""
+            QTreeWidget {
+                border: 1px solid #e0e0e0;
+                border-radius: 4px;
+                font-size: 11px;
+                color: #333;
+                background-color: #fafafa;
+            }
+            QTreeWidget::item { padding: 4px 0; }
+        """)
+        self._conn_tree.setFixedHeight(80)
+        multi_layout.addWidget(self._conn_tree)
+
+        scroll_layout.addWidget(multi_group)
+
+        # ── 发送数据 ──
+        sent_group = QFrame()
+        sent_group.setStyleSheet("""
+            QFrame { border: 1px solid #e0e0e0; border-radius: 8px; padding: 12px; background-color: white; }
+        """)
+        sent_layout = QVBoxLayout(sent_group)
+        sent_title = QLabel("<b>📤 发送数据</b>")
+        sent_title.setStyleSheet("font-size: 13px; color: #333; margin-bottom: 6px;")
+        sent_layout.addWidget(sent_title)
+
+        sent_stats = QHBoxLayout()
+        self._sent_count = QLabel("0 条")
+        self._sent_count.setStyleSheet("font-size: 12px; color: #555; font-weight: 600;")
+        sent_stats.addWidget(self._sent_count)
+        self._sent_bytes = QLabel("0 B")
+        self._sent_bytes.setStyleSheet("font-size: 12px; color: #757575;")
+        sent_stats.addWidget(self._sent_bytes)
+        sent_stats.addStretch()
+        sent_layout.addLayout(sent_stats)
+
+        self._sent_preview = QLabel("暂无发送记录")
+        self._sent_preview.setWordWrap(True)
+        self._sent_preview.setStyleSheet("""
+            font-size: 11px; color: #888; background-color: #f5f5f5;
+            border-radius: 4px; padding: 8px;
+        """)
+        self._sent_preview.setMaximumHeight(60)
+        sent_layout.addWidget(self._sent_preview)
+
+        scroll_layout.addWidget(sent_group)
+
+        # ── 接收数据 ──
+        recv_group = QFrame()
+        recv_group.setStyleSheet("""
+            QFrame { border: 1px solid #e0e0e0; border-radius: 8px; padding: 12px; background-color: white; }
+        """)
+        recv_layout = QVBoxLayout(recv_group)
+        recv_title = QLabel("<b>📥 接收数据</b>")
+        recv_title.setStyleSheet("font-size: 13px; color: #333; margin-bottom: 6px;")
+        recv_layout.addWidget(recv_title)
+
+        recv_stats = QHBoxLayout()
+        self._recv_count = QLabel("0 条")
+        self._recv_count.setStyleSheet("font-size: 12px; color: #555; font-weight: 600;")
+        recv_stats.addWidget(self._recv_count)
+        self._recv_bytes = QLabel("0 B")
+        self._recv_bytes.setStyleSheet("font-size: 12px; color: #757575;")
+        recv_stats.addWidget(self._recv_bytes)
+        recv_stats.addStretch()
+        recv_layout.addLayout(recv_stats)
+
+        self._recv_preview = QLabel("暂无接收记录")
+        self._recv_preview.setWordWrap(True)
+        self._recv_preview.setStyleSheet("""
+            font-size: 11px; color: #888; background-color: #f5f5f5;
+            border-radius: 4px; padding: 8px;
+        """)
+        self._recv_preview.setMaximumHeight(60)
+        recv_layout.addWidget(self._recv_preview)
+
+        scroll_layout.addWidget(recv_group)
+        scroll_layout.addStretch()
+
+    def update_connection(self, provider: str, model: str, address: str, available: bool):
+        self._conn_provider.setText(f"Provider: {provider or '--'}")
+        self._conn_model.setText(f"Model: {model or '--'}")
+        self._conn_address.setText(f"Address: {address or '--'}")
         if available:
-            self._llm_status.setText("已连接 ✓")
-            self._llm_status.setStyleSheet("font-size: 14px; font-weight: 600; color: #4caf50;")
+            self._conn_status.setText("状态: 已连接")
+            self._conn_status.setStyleSheet("font-size: 12px; font-weight: 600; color: #4caf50;")
         else:
-            self._llm_status.setText("未连接")
-            self._llm_status.setStyleSheet("font-size: 14px; font-weight: 600; color: #f44336;")
-        
-        self._llm_provider.setText(f"Provider: {provider}")
-    
-    def update_running(self, running):
-        if running:
-            self._run_status.setText("运行中")
-            self._run_status.setStyleSheet("font-size: 14px; font-weight: 600; color: #ff9800;")
-        else:
-            self._run_status.setText("空闲")
-            self._run_status.setStyleSheet("font-size: 14px; font-weight: 600; color: #4caf50;")
+            self._conn_status.setText("状态: 未连接")
+            self._conn_status.setStyleSheet("font-size: 12px; font-weight: 600; color: #f44336;")
+
+        found = False
+        for i in range(self._conn_tree.topLevelItemCount()):
+            item = self._conn_tree.topLevelItem(i)
+            if item and item.text(0) == provider:
+                item.setText(1, model)
+                item.setText(2, "已连接" if available else "未连接")
+                found = True
+                break
+        if not found:
+            item = QTreeWidgetItem([provider, model, "已连接" if available else "未连接"])
+            self._conn_tree.addTopLevelItem(item)
+
+    def update_data_stats(self, sent_count: int, sent_bytes: int, sent_preview: str,
+                          recv_count: int, recv_bytes: int, recv_preview: str):
+        self._sent_count.setText(f"{sent_count} 条")
+        self._sent_bytes.setText(format_bytes(sent_bytes))
+        self._sent_preview.setText(sent_preview or "暂无发送记录")
+
+        self._recv_count.setText(f"{recv_count} 条")
+        self._recv_bytes.setText(format_bytes(recv_bytes))
+        self._recv_preview.setText(recv_preview or "暂无接收记录")
+
+
+class InputHistoryWidget(QWidget):
+    """输入历史面板——显示用户输入历史，点击快速定位消息位置"""
+
+    message_clicked = Signal(int)
+
+    def __init__(self):
+        super().__init__()
+        self._message_items = []
+        self._setup_ui()
+
+    def _setup_ui(self):
+        layout = QVBoxLayout()
+        layout.setContentsMargins(0, 0, 0, 0)
+        self.setLayout(layout)
+
+        self._list = QListWidget()
+        self._list.setStyleSheet("""
+            QListWidget {
+                border: 1px solid #e0e0e0;
+                border-radius: 6px;
+                background-color: white;
+                font-size: 12px;
+                color: #333;
+            }
+            QListWidget::item {
+                padding: 10px 12px;
+                border-bottom: 1px solid #f0f0f0;
+            }
+            QListWidget::item:hover {
+                background-color: #f0f7ff;
+            }
+            QListWidget::item:selected {
+                background-color: #e3f2fd;
+                color: #1565c0;
+            }
+        """)
+        self._list.itemClicked.connect(self._on_item_clicked)
+        layout.addWidget(self._list)
+
+    def refresh(self, conversation_log: list, current_user_msg_count: int):
+        self._list.clear()
+        self._message_items.clear()
+
+        user_msgs = []
+        for i, entry in enumerate(conversation_log):
+            if entry.get("role") == "user":
+                user_msgs.append((len(user_msgs), entry))
+
+        for msg_index, entry in user_msgs:
+            content = entry.get("content", "")
+            timestamp = entry.get("timestamp", "")
+            preview = content[:60] + "..." if len(content) > 60 else content
+            display = f"[{timestamp}] {preview}"
+            item = QListWidgetItem(display)
+            item.setData(Qt.UserRole, msg_index)
+            self._list.addItem(item)
+
+        if self._list.count() > 0:
+            self._list.scrollToBottom()
+
+    def _on_item_clicked(self, item):
+        msg_index = item.data(Qt.UserRole)
+        if msg_index is not None:
+            self.message_clicked.emit(int(msg_index))
+
+
+def format_bytes(n: int) -> str:
+    """将字节数格式化为可读形式"""
+    if n < 1024:
+        return f"{n} B"
+    elif n < 1024 * 1024:
+        return f"{n / 1024:.1f} KB"
+    else:
+        return f"{n / (1024 * 1024):.1f} MB"
 
 
 def run():

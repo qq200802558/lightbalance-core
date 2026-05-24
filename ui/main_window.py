@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtCore import Qt, QThread, Signal, QEvent, QTimer
 from PySide6.QtGui import QFont, QKeyEvent
+from PySide6.QtGui import QGuiApplication
 
 # ── 项目路径 ──
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -113,9 +114,24 @@ class MainWindow(QMainWindow):
     # ── UI 构建 ────────────────────────────────────────
 
     def _setup_ui(self):
-        self.setWindowTitle("秩序 - AI 个人助手")
+        assistant_name = self.cfg.get("assistant_name", "衡天")
+        self.setWindowTitle(f"{assistant_name} - AI 个人助手")
         self.setMinimumSize(1100, 720)
-        self.resize(1300, 800)
+        
+        # 获取屏幕尺寸并设置窗口
+        screen_geometry = QGuiApplication.primaryScreen().geometry()
+        screen_width = screen_geometry.width()
+        screen_height = screen_geometry.height()
+        
+        # 设置窗口宽度为1300，高度为屏幕高度
+        window_width = min(1300, screen_width - 40)
+        window_height = screen_height - 40  # 减去任务栏高度
+        self.resize(window_width, window_height)
+        
+        # 居中显示
+        x = (screen_width - window_width) // 2
+        y = (screen_height - window_height) // 2
+        self.move(x, y)
 
         # 全局样式
         self.setStyleSheet("""
@@ -164,6 +180,9 @@ class MainWindow(QMainWindow):
 
         self.chat = ChatPanel()
         self.chat.set_callbacks(on_send=self._on_send, on_stop=self._on_stop)
+        user_name = self.cfg.get("user_name", "掌门真人")
+        assistant_name = self.cfg.get("assistant_name", "衡天")
+        self.chat.set_display_names(user_name, assistant_name)
         self.center_tabs.addTab(self.chat, "💬 对话")
 
         self.editor = CodeEditorPanel()
@@ -219,7 +238,8 @@ class MainWindow(QMainWindow):
         row = QHBoxLayout(hdr)
         row.setContentsMargins(14, 0, 14, 0)
 
-        title = QLabel("🤖 秩序")
+        assistant_name = self.cfg.get("assistant_name", "衡天")
+        title = QLabel(f"🤖 {assistant_name}")
         title.setStyleSheet("color:#cdd6f4; font-size:15px; font-weight:bold;")
         row.addWidget(title)
 
@@ -634,16 +654,18 @@ class MainWindow(QMainWindow):
             self._show_welcome()
 
     def _show_welcome(self):
+        assistant_name = self.cfg.get("assistant_name", "衡天")
+        user_name = self.cfg.get("user_name", "掌门真人")
         self.chat.append_message(
             "assistant",
-            "你好！我是 **秩序**，你的 AI 个人助手。\n\n"
+            f"你好！我是 **{assistant_name}**，你的 AI 个人助手。\n\n"
             "我可以帮助你：\n"
             "- 💻 执行命令行操作\n"
             "- 📂 读写文件、管理目录\n"
             "- 🖱️ 模拟鼠标键盘操作\n"
             "- 📸 截取屏幕截图\n"
             "- 🐍 运行 Python 代码\n\n"
-            "请告诉我你需要什么帮助？",
+            f"请问 {user_name} 需要什么帮助？",
         )
 
     @staticmethod

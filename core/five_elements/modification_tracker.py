@@ -58,7 +58,7 @@ class ModificationTracker:
                     "role": "理论验证、工程化落地"
                 },
                 {
-                    "name": "秩序",
+                    "name": "衡天",
                     "type": "ai_system",
                     "role": "自我演进、记录留存"
                 }
@@ -154,8 +154,8 @@ class ModificationTracker:
         return self.record_modification(
             modification_type="self_evolution",
             description=description,
-            author="秩序",
-            participants=["秩序"],
+            author="衡天",
+            participants=["衡天"],
             files_affected=files_affected,
             impact=impact,
             verification_note=verification_note

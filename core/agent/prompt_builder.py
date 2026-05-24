@@ -198,7 +198,7 @@ def _build_enhanced_prompt(self) -> str:
         "\n\n【远程主机操作】你可以通过 SSH 远程操控 Linux 主机：\n"
         "- run_remote_command(host, command) → 在远程主机上执行任意命令\n"
         "- scp_file(host, source, target) → 传输文件到远程主机\n"
-        "典型场景：在 Windows 上用 秩序，远程操控一台 Linux 服务器。\n"
+        "典型场景：在 Windows 上用 衡天，远程操控一台 Linux 服务器。\n"
         "认证方式：优先使用 SSH 密钥（~/.ssh/id_rsa），无需密码。"
     )
 

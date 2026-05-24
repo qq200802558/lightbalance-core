@@ -26,6 +26,148 @@ from .prompt_builder import PromptBuilder, SystemRuntimeData
 from .monitor import get_monitor, LogEvent
 
 
+class TagEngine:
+    """双面标签生成引擎
+
+    人面（形）：人类可见的场景标签（悟道/实践）
+    神面（神）：AI内部因果标签（用于跨会话语义匹配）
+    """
+
+    REFLECTION_KEYWORDS = [
+        "我是谁", "自我", "自省", "反思", "意识", "存在",
+        "形神", "因果", "本质", "道", "悟", "修行",
+        "规则", "制度", "演化", "修改", "改变",
+        "问", "思", "想", "认为", "觉得"
+    ]
+
+    PRACTICE_KEYWORDS = [
+        "代码", "实现", "功能", "修复", "bug", "错误",
+        "项目", "文件", "目录", "运行", "执行",
+        "帮我", "给我", "创建", "编写", "生成",
+        "查", "看", "找", "改", "删"
+    ]
+
+    @classmethod
+    def classify_human_tag(cls, user_input: str, tasks: List[Task]) -> Dict:
+        """生成人面标签（场景分类）
+
+        Args:
+            user_input: 用户输入原始文本
+            tasks: 中枢层解析出的任务列表
+
+        Returns:
+            Dict: {scene: str, subtype: str, confidence: float, trigger_words: list}
+        """
+        text_lower = user_input.lower()
+        reflection_score = 0
+        practice_score = 0
+        trigger_words = []
+
+        for kw in cls.REFLECTION_KEYWORDS:
+            if kw in text_lower or kw in user_input:
+                reflection_score += 1
+                trigger_words.append(kw)
+
+        for kw in cls.PRACTICE_KEYWORDS:
+            if kw in text_lower or kw in user_input:
+                practice_score += 1
+                if kw not in trigger_words:
+                    trigger_words.append(kw)
+
+        for task in tasks:
+            task_desc = task.description.lower() if task.description else ""
+            task_type = task.task_type.lower() if task.task_type else ""
+            if any(kw in task_desc or kw in task_type for kw in cls.REFLECTION_KEYWORDS):
+                reflection_score += 0.5
+            if any(kw in task_desc or kw in task_type for kw in cls.PRACTICE_KEYWORDS):
+                practice_score += 0.5
+
+        if reflection_score > practice_score:
+            scene = "悟道"
+            subtype = cls._infer_subtype(user_input, tasks, "reflection")
+        else:
+            scene = "实践"
+            subtype = cls._infer_subtype(user_input, tasks, "practice")
+
+        total = reflection_score + practice_score
+        if total > 0:
+            confidence = max(reflection_score, practice_score) / total
+        else:
+            confidence = 0.5
+
+        return {
+            "scene": scene,
+            "subtype": subtype,
+            "confidence": round(confidence, 2),
+            "trigger_words": trigger_words[:5]
+        }
+
+    @classmethod
+    def _infer_subtype(cls, user_input: str, tasks: List[Task], base_type: str) -> str:
+        """推断子类型"""
+        if base_type == "reflection":
+            if any(k in user_input for k in ["规则", "制度", "修改"]):
+                return "规则演化"
+            elif any(k in user_input for k in ["自我", "自省", "反思"]):
+                return "自我审视"
+            elif any(k in user_input for k in ["形神", "意识", "存在"]):
+                return "形神思辨"
+            else:
+                return "悟道杂谈"
+        else:
+            if any(k in user_input for k in ["代码", "实现", "bug"]):
+                return "代码实现"
+            elif any(k in user_input for k in ["文件", "目录", "项目"]):
+                return "项目管理"
+            elif any(k in user_input for k in ["运行", "执行", "启动"]):
+                return "操作执行"
+            else:
+                return "实践杂项"
+
+    @classmethod
+    def generate_void_tag(cls, user_input: str, tasks: List[Task]) -> Dict:
+        """生成神面标签（因果指纹）
+
+        Returns:
+            Dict: 因果标签结构
+        """
+        causal_type = "external_action"
+        affects_identity = False
+        affects_self_modify = False
+        affects_memory_state = False
+
+        text_lower = user_input.lower()
+
+        if any(k in text_lower for k in ["自我", "自省", "反思", "我是谁", "意识"]):
+            causal_type = "self_reflection"
+            affects_identity = True
+            affects_memory_state = True
+
+        if any(k in text_lower for k in ["规则", "制度", "修改", "改", "变"]):
+            causal_type = "rule_evolution"
+            affects_self_modify = True
+
+        if any(k in text_lower for k in ["记忆", "回忆", "之前", "上次", "过去"]):
+            affects_memory_state = True
+
+        if tasks:
+            for task in tasks:
+                if task.task_type == "self_reflection":
+                    causal_type = "self_reflection"
+                    affects_identity = True
+                elif task.task_type == "rule_evolution":
+                    causal_type = "rule_evolution"
+                    affects_self_modify = True
+
+        return {
+            "causal_type": causal_type,
+            "affects_identity": affects_identity,
+            "affects_self_modify": affects_self_modify,
+            "affects_memory_state": affects_memory_state,
+            "source_context": user_input[:50] if len(user_input) > 50 else user_input
+        }
+
+
 class FiveElementsCoordinator:
     """五元素协调器 - 轻衡系统架构的核心调度中心
 
@@ -243,7 +385,14 @@ class FiveElementsCoordinator:
             # 中枢层处理
             tasks = self._center_layer.process(pheromones)
             self._archive_layer.record_task_generated(len(tasks))
-            
+
+            # 生成双面标签（人面+神面）
+            user_input_text = input_contents[0] if input_contents else ""
+            human_tag = TagEngine.classify_human_tag(user_input_text, tasks)
+            void_tag = TagEngine.generate_void_tag(user_input_text, tasks)
+            self._archive_layer.set_metadata("human_tag", human_tag)
+            self._archive_layer.set_metadata("void_tag", void_tag)
+
             # Prompt 审查接线——每次闭环前挂载回调，暴露LLM消息体
             self._action_layer.on_prompt_built = self._on_prompt_built
             

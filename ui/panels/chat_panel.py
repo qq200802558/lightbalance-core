@@ -65,7 +65,13 @@ class ChatPanel(QWidget):
         self._agent = None
         self._on_send_callback = None
         self._on_stop_callback = None
+        self.user_display_name = "掌门真人"
+        self.assistant_display_name = "衡天"
         self._setup_ui()
+
+    def set_display_names(self, user_name: str, assistant_name: str):
+        self.user_display_name = user_name
+        self.assistant_display_name = assistant_name
 
     def set_agent(self, agent):
         self._agent = agent
@@ -353,7 +359,7 @@ class ChatPanel(QWidget):
                 '              padding:10px 16px; border-radius:16px 16px 4px 16px; '
                 '              max-width:75%; text-align:left; font-size:13px; line-height:1.6;">'
                 '    <div style="margin-bottom:6px;">'
-                '      <b style="color:#89b4fa; font-size:11px;">🧑 你</b>'
+                f'      <b style="color:#89b4fa; font-size:11px;">🧑 {html_escape(self.user_display_name)}</b>'
                 '    </div>'
                 f'    {rendered}'
                 '  </div>'
@@ -366,7 +372,7 @@ class ChatPanel(QWidget):
                 '              padding:10px 16px; border-radius:16px 16px 16px 4px; '
                 '              max-width:80%; text-align:left; font-size:13px; line-height:1.6;">'
                 '    <div style="margin-bottom:6px;">'
-                '      <b style="color:#a6e3a1; font-size:11px;">🤖 秩序</b>'
+                f'      <b style="color:#a6e3a1; font-size:11px;">🤖 {html_escape(self.assistant_display_name)}</b>'
                 '    </div>'
                 f'    {rendered}'
                 '  </div>'
@@ -412,7 +418,7 @@ class ChatPanel(QWidget):
         self.clear_all()
         if self._agent:
             self._agent.clear_history()
-        self.append_message("assistant", "你好！我是你的 AI 个人助手 秩序。我可以帮你操作电脑、执行命令、管理文件等。请告诉我你需要什么帮助？")
+        self.append_message("assistant", f"你好！我是你的 AI 个人助手 {self.assistant_display_name}。我可以帮你操作电脑、执行命令、管理文件等。请告诉我你需要什么帮助？")
 
     def eventFilter(self, obj, event):
         from PySide6.QtCore import QEvent
