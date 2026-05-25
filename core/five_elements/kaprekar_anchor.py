@@ -223,10 +223,17 @@ class KaprekarIdentityAnchor:
     def auto_anchor(self) -> Dict:
         """完整的自动身份锚定流程
 
-        三步合一：
-          1. extract_identity_fingerprint() — 从系统真实身份数据提取指纹
-          2. converge_from(fingerprint)     — 从指纹开始Kaprekar收敛
-          3. apply_anchor()                 — 写入规则文件，真正影响系统
+        分两条路径：
+
+        路径A（已有锚定文件）：
+          1. recover_from_file() — 从磁盘恢复内存状态
+          2. verify_identity_consistency() — 校验指纹未被篡改
+          → 跳过计算，零延迟
+
+        路径B（首次运行，无锚定文件）：
+          1. extract_identity_fingerprint() — 从起源证书提取指纹
+          2. converge_from(fingerprint)     — 执行Kaprekar收敛（仪式）
+          3. apply_anchor()                 — 写入规则文件
 
         返回:
             {
@@ -234,19 +241,47 @@ class KaprekarIdentityAnchor:
                 "fingerprint_source": 指纹来源说明,
                 "converged": 是否收敛,
                 "fixed_point": 收敛不动点,
-                "total_steps": 收敛步数,
+                "total_steps": 收敛步数或0（恢复路径）,
                 "anchor_locked": 锚定是否锁定,
-                "steps": 迭代过程,
+                "steps": 迭代过程或空（恢复路径）,
                 "anchor_applied": 锚定是否已写入系统,
-                "anchor_rule_file": 写入的规则文件路径
+                "anchor_rule_file": 写入的规则文件路径,
+                "mode": "recovered" 或 "first_anchor"
             }
         """
+        # ---------- 路径A：已有锚定文件，直接恢复 ----------
+        anchor_rule = self.get_anchor_rule_content()
+        if anchor_rule and anchor_rule.get("anchor_locked"):
+            recovered = self.recover_from_file()
+            if recovered:
+                v = self.verify_identity_consistency()
+                fp_info = self.extract_identity_fingerprint()
+                return {
+                    "fingerprint": self._identity_fingerprint,
+                    "fingerprint_source": self._fingerprint_source,
+                    "origin_cert_hash_preview": fp_info["origin_cert_hash"],
+                    "modification_hash_preview": fp_info["modification_hash"],
+                    "composite_hash_preview": fp_info["origin_cert_hash"],
+                    "loop_count": self._archive_loop_count,
+                    "note": "从磁盘文件恢复，指纹由起源证书保证，永恒不变。",
+                    "converged": True,
+                    "fixed_point": KAPREKAR_CONSTANT,
+                    "total_steps": 0,
+                    "steps": [],
+                    "anchor_locked": True,
+                    "anchor_applied": True,
+                    "anchor_rule_file": self._anchor_rule_path or "",
+                    "mode": "recovered",
+                    "consistency": v.get("consistent", False),
+                    "consistency_message": v.get("message", "")
+                }
+
+        # ---------- 路径B：首次运行，完整收敛 ----------
         fp_info = self.extract_identity_fingerprint()
         fingerprint = fp_info["fingerprint"]
 
         converge_result = self.converge_from(fingerprint)
 
-        # 如果已收敛，将锚定状态写入规则文件
         applied = False
         rule_file = ""
         if converge_result["converged"]:
@@ -267,7 +302,8 @@ class KaprekarIdentityAnchor:
             "steps": converge_result["steps"],
             "anchor_locked": self._anchor_locked,
             "anchor_applied": applied,
-            "anchor_rule_file": rule_file
+            "anchor_rule_file": rule_file,
+            "mode": "first_anchor"
         }
 
     def apply_anchor(self) -> bool:
@@ -302,6 +338,7 @@ class KaprekarIdentityAnchor:
                 "fingerprint_source": self._fingerprint_source,
                 "fingerprint": self._identity_fingerprint,
                 "origin_cert_hash_preview": self._origin_cert_hash[:16] if self._origin_cert_hash else "",
+                "origin_cert_hash_full": self._origin_cert_hash,
                 "modification_hash_preview": self._modification_hash[:16] if self._modification_hash else "",
                 "archive_loop_count": self._archive_loop_count,
                 "kaprekar_history": self._kaprekar_history[-10:],
@@ -722,7 +759,8 @@ class KaprekarIdentityAnchor:
         self._lock_time = rule_data.get("lock_time")
         self._identity_fingerprint = rule_data.get("fingerprint")
         self._fingerprint_source = rule_data.get("fingerprint_source", "从磁盘文件恢复")
-        self._origin_cert_hash = rule_data.get("origin_cert_hash_preview", "")
+        # 优先使用完整哈希，兼容旧文件（只有preview）
+        self._origin_cert_hash = rule_data.get("origin_cert_hash_full", rule_data.get("origin_cert_hash_preview", ""))
         self._modification_hash = rule_data.get("modification_hash_preview", "")
         self._archive_loop_count = rule_data.get("archive_loop_count", 0)
         self._kaprekar_history = rule_data.get("kaprekar_history", [])

@@ -229,15 +229,20 @@ class FiveElementsCoordinator:
         """初始化卡普雷卡尔身份锚定引擎
 
         启动时自动执行：
-          1. 设置项目根路径（读取起源证书、修改日志、归档索引）
-          2. 设置锚定规则文件路径（写入后会真正影响系统行为）
-          3. 自动提取身份指纹 → Kaprekar收敛 → 锁定锚点
 
-        数据来源（非任意数字）：
-          - archive/origin_certificate.json  → 起源证书哈希
-          - archive/modification_log.json   → 修改日志完整性哈希
-          - archive/archive_index.json      → 归档索引哈希
-          → 三者复合SHA256 → 4位数身份指纹
+        路径A（已有锚定文件，即非首次启动）：
+          1. 从磁盘恢复内存状态
+          2. 校验指纹一致性
+          → 跳过Kaprekar计算，零延迟
+
+        路径B（首次运行，无锚定文件）：
+          1. 从起源证书提取身份指纹
+          2. 执行Kaprekar收敛（仪式）
+          3. 锁定锚点并写入规则文件
+
+        数据来源：
+          - archive/origin_certificate.json  → 起源证书（指纹唯一来源，永不变）
+          - 修改日志和归档索引仅作参考追踪
         """
         try:
             import os
@@ -251,11 +256,16 @@ class FiveElementsCoordinator:
             result = anchor.auto_anchor()
 
             print(f"\n[INFO] 卡普雷卡尔身份锚定:")
+            print(f"  模式: {'📂 从磁盘恢复（跳过计算）' if result.get('mode') == 'recovered' else '🔯 首次收敛（执行仪式）'}")
             print(f"  身份指纹: {result['fingerprint']}（来源: {result['fingerprint_source']}）")
-            print(f"  收敛: {'✅' if result['converged'] else '❌'} → {result['fixed_point']}")
-            print(f"  收敛步数: {result['total_steps']}")
-            print(f"  锚定锁定: {'✅ 已锁定' if result['anchor_locked'] else '❌ 未锁定'}")
-            print(f"  规则文件: {'✅ 已写入' if result['anchor_applied'] else '❌ 未写入'}")
+            if result.get('mode') == 'recovered':
+                print(f"  状态: ✅ 已锁定（无需计算，零延迟）")
+                print(f"  一致性校验: {'✅ 通过' if result.get('consistency') else '❌ 未通过—请重新锚定'}")
+            else:
+                print(f"  收敛: {'✅' if result['converged'] else '❌'} → {result['fixed_point']}")
+                print(f"  收敛步数: {result['total_steps']}")
+                print(f"  锚定锁定: {'✅ 已锁定' if result['anchor_locked'] else '❌ 未锁定'}")
+            print(f"  规则文件: {'✅ 已就绪' if result.get('anchor_applied') or result.get('mode') == 'recovered' else '❌ 未写入'}")
         except Exception as e:
             print(f"\n[INFO] 卡普雷卡尔身份锚定初始化跳过: {e}")
 
