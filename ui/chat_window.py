@@ -1463,33 +1463,11 @@ class ChatWindow(QMainWindow):
         self._chat_worker.set_input(text)
     
     def _handle_command(self, text):
-        """处理命令触发——仅保留配置类命令，干活类统一走五元素闭环
+        """处理命令触发——完全放弃快速匹配，全部由大模型决定
         
-        注意：为了符合架构设计要求（所有输入先经过云端模型语义分析），
-        这里只处理明确的系统配置命令，且要求是纯命令格式（短文本、不含复杂内容）
+        根据架构设计要求，所有输入必须先经过云端模型语义分析，
+        不再进行任何本地快速匹配判断。
         """
-        original_text = text.strip()
-        command = original_text.lower()
-        
-        # 只有纯命令格式（短文本、不含换行和特殊格式）才走快速匹配
-        # 包含以下特征的文本强制走AI分析：
-        # 1. 文本过长（超过50字符）
-        # 2. 包含换行符
-        # 3. 包含特殊格式标记（如【】、##、---等）
-        if len(original_text) > 50 or '\n' in original_text or '【' in original_text or '】' in original_text:
-            return False
-        
-        # 密钥管理命令（系统配置，不走闭环）
-        if command.startswith("密钥") or command.startswith("key"):
-            self._handle_key_command(text)
-            return True
-        
-        # 自动化管理命令（系统配置，不走闭环）
-        # 仅处理纯命令格式，如"自动 备份"、"auto status"等
-        elif (command.startswith("自动 ") or command.startswith("auto ")):
-            self._handle_auto_command(text)
-            return True
-        
         return False
     
     def _handle_auto_command(self, text):
