@@ -30,6 +30,8 @@ sys.path.insert(0, ROOT_DIR)
 
 from core.five_elements import FiveElementsAgent
 from config import load_config
+from ui.panels.system_status_panel import SystemStatusPanel as LocalSystemStatusPanel
+from core.base_tools.time_sync import TimeSyncManager
 
 CONVERSATIONS_DIR = os.path.join(ROOT_DIR, "conversations")
 AUTO_SAVE_FILE = os.path.join(CONVERSATIONS_DIR, "auto_save.json")
@@ -782,6 +784,24 @@ class ConfigPanel(QDialog):
         self._show_avatars.setChecked(True)
 
 
+class TimeSyncWorker(QThread):
+    """网络时间同步工作线程"""
+    
+    sync_finished = Signal(bool, str)  # (是否成功, 消息)
+    
+    def __init__(self):
+        super().__init__()
+        self._manager = TimeSyncManager()
+    
+    def run(self):
+        """执行时间同步"""
+        try:
+            success, msg, _ = self._manager.sync_time()
+            self.sync_finished.emit(success, msg)
+        except Exception as e:
+            self.sync_finished.emit(False, f"同步异常: {str(e)}")
+
+
 class ChatTextEdit(QTextEdit):
     """支持右键复制菜单的聊天历史组件"""
 
@@ -926,6 +946,13 @@ class ChatWindow(QMainWindow):
         self._config_btn.clicked.connect(self._show_config)
         toolbar.addWidget(self._config_btn)
         
+        self._time_sync_btn = QToolButton()
+        self._time_sync_btn.setText("🔄 同步时间")
+        self._time_sync_btn.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+        self._time_sync_btn.setToolTip("同步网络时间")
+        self._time_sync_btn.clicked.connect(self._on_time_sync_requested)
+        toolbar.addWidget(self._time_sync_btn)
+        
         toolbar.addSeparator()
         
         self._clear_btn = QToolButton()
@@ -949,6 +976,7 @@ class ChatWindow(QMainWindow):
             ("system",    "📊 系统状态"),
             ("llm",       "🔗 LLM通信"),
             ("prompt",    "📝 Prompt审查"),
+            ("local",     "🖥️ 本地系统"),
         ]
         for key, label in dock_configs:
             action = QAction(label, self)
@@ -1069,6 +1097,7 @@ class ChatWindow(QMainWindow):
             "system":  {"accent": "#9C27B0", "bg": "#f3e5f5", "border": "rgba(156,39,176,0.25)", "border_bottom": "rgba(156,39,176,0.38)", "label": "📊 系统状态"},
             "llm":     {"accent": "#009688", "bg": "#e0f2f1", "border": "rgba(0,150,136,0.25)", "border_bottom": "rgba(0,150,136,0.38)", "label": "🔗 LLM通信"},
             "prompt":  {"accent": "#FF9800", "bg": "#fff3e0", "border": "rgba(255,152,0,0.25)", "border_bottom": "rgba(255,152,0,0.38)", "label": "📝 Prompt审查"},
+            "local":   {"accent": "#4CAF50", "bg": "#e8f5e9", "border": "rgba(76,175,80,0.25)", "border_bottom": "rgba(76,175,80,0.38)", "label": "🖥️ 本地系统"},
         }
 
         def make_dock(key, widget, area):
@@ -1120,6 +1149,11 @@ class ChatWindow(QMainWindow):
         self._input_history.message_clicked.connect(self._locate_message)
         self._history_dock = make_dock("history", self._input_history, Qt.LeftDockWidgetArea)
 
+        # 本地系统状态（新增）
+        self._local_system_panel = LocalSystemStatusPanel()
+        self._local_system_panel.time_sync_requested.connect(self._on_time_sync_requested)
+        self._local_dock = make_dock("local", self._local_system_panel, Qt.RightDockWidgetArea)
+
         # ── 状态栏 ──
         self._status_bar = QStatusBar()
         self.setStatusBar(self._status_bar)
@@ -1134,6 +1168,7 @@ class ChatWindow(QMainWindow):
             "system":  self._sys_dock,
             "llm":     self._llm_dock,
             "prompt":  self._prompt_dock,
+            "local":   self._local_dock,
         }
 
         for key, label in dock_configs:
@@ -1152,6 +1187,9 @@ class ChatWindow(QMainWindow):
         self._restore_dock_layout()
 
         self._append_welcome_message()
+        
+        # 启动后自动同步网络时间（延迟2秒执行）
+        QTimer.singleShot(2000, self._on_time_sync_requested)
 
     def _on_panel_clicked(self, key: str):
         """工具栏面板按钮左键点击——切换显示/隐藏"""
@@ -1260,7 +1298,7 @@ class ChatWindow(QMainWindow):
         if state:
             self.restoreState(state)
         else:
-            self.resizeDocks([self._sys_dock, self._llm_dock, self._prompt_dock], [300, 200, 200], Qt.Vertical)
+            self.resizeDocks([self._sys_dock, self._llm_dock, self._prompt_dock, self._local_dock], [300, 200, 200, 300], Qt.Vertical)
             self.resizeDocks([self._history_dock], [250], Qt.Horizontal)
         self._status_bar.showMessage("布局已恢复")
     
@@ -1351,6 +1389,28 @@ class ChatWindow(QMainWindow):
         fmt.setAlignment(Qt.AlignLeft)
         cursor.setBlockFormat(fmt)
         self._chat_history.setTextCursor(cursor)
+    
+    def _on_time_sync_requested(self):
+        """用户请求同步网络时间"""
+        self._status_bar.showMessage("正在同步网络时间...")
+        self._time_sync_btn.setEnabled(False)
+        
+        self._time_sync_worker = TimeSyncWorker()
+        self._time_sync_worker.sync_finished.connect(self._on_time_sync_finished)
+        self._time_sync_worker.start()
+    
+    def _on_time_sync_finished(self, success: bool, msg: str):
+        """时间同步完成"""
+        self._time_sync_btn.setEnabled(True)
+        
+        if success:
+            self._status_bar.showMessage(f"✅ {msg}", 5000)
+            if hasattr(self, '_local_system_panel'):
+                self._local_system_panel.set_time_sync_status(msg, True)
+        else:
+            self._status_bar.showMessage(f"❌ {msg}", 5000)
+            if hasattr(self, '_local_system_panel'):
+                self._local_system_panel.set_time_sync_status(msg, False)
     
     def _start_worker(self):
         if self._agent:

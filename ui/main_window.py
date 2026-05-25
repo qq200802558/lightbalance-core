@@ -507,21 +507,68 @@ class MainWindow(QMainWindow):
         os.makedirs(CONVERSATIONS_DIR, exist_ok=True)
         ts = datetime.now().strftime("%Y%m%d_%H%M%S")
         default_name = f"对话_{ts}.json"
-        path, _ = QFileDialog.getSaveFileName(
+        path, fmt = QFileDialog.getSaveFileName(
             self, "保存对话", os.path.join(CONVERSATIONS_DIR, default_name),
-            "JSON 文件 (*.json)",
+            "JSON 文件 (*.json);;Markdown 文件 (*.md)",
         )
         if not path:
             return
-        data = {
-            "app": "Plaw",
-            "version": "1.0",
-            "saved_at": datetime.now().isoformat(),
-            "conversation": self.chat.conversation_log,
-        }
-        with open(path, "w", encoding="utf-8") as f:
-            json.dump(data, f, ensure_ascii=False, indent=2)
+        
+        if path.endswith('.md'):
+            # 导出为 Markdown 格式
+            md_content = self._conversation_to_markdown()
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(md_content)
+        else:
+            # 导出为 JSON 格式
+            data = {
+                "app": "Plaw",
+                "version": "1.0",
+                "saved_at": datetime.now().isoformat(),
+                "conversation": self.chat.conversation_log,
+            }
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(data, f, ensure_ascii=False, indent=2)
+        
         self.statusBar().showMessage(f"✅ 对话已保存: {os.path.basename(path)}")
+
+    def _conversation_to_markdown(self) -> str:
+        """将对话转换为 Markdown 格式"""
+        lines = []
+        lines.append(f"# 对话记录")
+        lines.append(f"")
+        lines.append(f"**创建时间**: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
+        lines.append(f"**消息数量**: {len(self.chat.conversation_log)}")
+        lines.append(f"")
+        lines.append("---")
+        lines.append("")
+        
+        for idx, entry in enumerate(self.chat.conversation_log, 1):
+            role = entry.get("role", "user")
+            sender = entry.get("sender", role)
+            content = entry.get("content", "")
+            timestamp = entry.get("timestamp", "")
+            
+            # 确定角色标签
+            if role == "assistant":
+                lines.append(f"## {idx}. 🤖 {sender}")
+            elif role == "user":
+                lines.append(f"## {idx}. 👤 {sender}")
+            elif role == "system":
+                lines.append(f"## {idx}. 📢 系统")
+            else:
+                lines.append(f"## {idx}. {sender}")
+            
+            if timestamp:
+                lines.append(f"**时间**: {timestamp}")
+            
+            lines.append("")
+            lines.append(content)
+            lines.append("")
+            lines.append("---")
+            lines.append("")
+        
+        return "\n".join(lines)
 
     def _on_load(self):
         path, _ = QFileDialog.getOpenFileName(

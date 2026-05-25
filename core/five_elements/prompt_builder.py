@@ -18,6 +18,52 @@ from typing import Any, Dict, List, Optional
 from datetime import datetime
 
 
+class LocalSystemStatus:
+    """本地系统状态存储（内存常驻）"""
+    _instance = None
+
+    def __init__(self):
+        self.cpu_percent = 0.0
+        self.memory_percent = 0.0
+        self.memory_used_gb = 0.0
+        self.memory_total_gb = 0.0
+        self.disk_percent = 0.0
+        self.disk_used_tb = 0.0
+        self.disk_total_tb = 0.0
+        self.network_status = "检测中"
+        self.local_ip = "127.0.0.1"
+        self.upload_speed_kb = 0.0
+        self.download_speed_kb = 0.0
+        self.time_synced = False
+        self.last_update = ""
+        self.os_info = ""
+        self.hostname = ""
+
+    @classmethod
+    def get_instance(cls):
+        if cls._instance is None:
+            cls._instance = cls()
+        return cls._instance
+
+    def update(self, data: dict):
+        for key, value in data.items():
+            setattr(self, key, value)
+
+    def to_context_string(self) -> str:
+        parts = []
+        parts.append("【本地系统状态】")
+        parts.append(f"  操作系统: {self.os_info or '未知'}")
+        parts.append(f"  主机名: {self.hostname or '未知'}")
+        parts.append(f"  CPU使用率: {self.cpu_percent:.1f}%")
+        parts.append(f"  内存: {self.memory_used_gb:.1f}GB / {self.memory_total_gb:.1f}GB ({self.memory_percent:.1f}%)")
+        parts.append(f"  硬盘: {self.disk_used_tb:.2f}TB / {self.disk_total_tb:.2f}TB ({self.disk_percent:.1f}%)")
+        parts.append(f"  网络: {self.network_status} | IP: {self.local_ip}")
+        parts.append(f"  流量: 上传 {self.upload_speed_kb:.1f}KB/s | 下载 {self.download_speed_kb:.1f}KB/s")
+        sync_status = "已同步" if self.time_synced else "未同步"
+        parts.append(f"  时间同步: {sync_status}")
+        return "\n".join(parts)
+
+
 class SystemRuntimeData:
     """系统运行时数据 - 纯事实，无身份宣称"""
     def __init__(self):
@@ -33,6 +79,7 @@ class SystemRuntimeData:
         self.first_loop_time = ""
         self.last_loop_time = ""
         self.recent_loop_times: List[str] = []
+        self.local_system_status: Optional[LocalSystemStatus] = None
 
 
 class PromptBuilder:
@@ -85,6 +132,10 @@ class PromptBuilder:
         """构建系统上下文 - 仅呈现运行时事实，无身份宣称"""
         parts = []
 
+        if data.local_system_status:
+            parts.append(data.local_system_status.to_context_string())
+            parts.append("")
+
         parts.append("【系统运行时状态】")
         if data.current_time:
             parts.append(f"  当前时间: {data.current_time}")
@@ -133,6 +184,8 @@ class PromptBuilder:
         now = datetime.now()
         data.current_time = now.strftime("%Y-%m-%d %H:%M:%S")
         data.session_start_time = session_start_time
+
+        data.local_system_status = LocalSystemStatus.get_instance()
 
         if modification_tracker:
             try:
