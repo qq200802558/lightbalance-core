@@ -2693,6 +2693,7 @@ class InputHistoryWidget(QWidget):
     def __init__(self):
         super().__init__()
         self._message_items = []
+        self._conversation_log = []  # 保存完整对话日志
         self._setup_ui()
 
     def _setup_ui(self):
@@ -2758,11 +2759,14 @@ class InputHistoryWidget(QWidget):
     def refresh(self, conversation_log: list, current_user_msg_count: int):
         self._list.clear()
         self._message_items.clear()
+        self._conversation_log = conversation_log.copy()  # 保存完整对话日志
 
         user_msgs = []
+        user_indices = []  # 记录用户消息在完整日志中的索引
         for i, entry in enumerate(conversation_log):
             if entry.get("role") == "user":
                 user_msgs.append((len(user_msgs), entry))
+                user_indices.append(i)
 
         for msg_index, entry in user_msgs:
             content = entry.get("content", "")
@@ -2775,6 +2779,7 @@ class InputHistoryWidget(QWidget):
             item.setCheckState(Qt.Unchecked)
             item.setData(Qt.UserRole, msg_index)
             item.setData(Qt.UserRole + 1, content)  # 存储完整内容
+            item.setData(Qt.UserRole + 2, user_indices[msg_index])  # 存储在完整日志中的索引
             self._list.addItem(item)
             self._message_items.append(item)
 
@@ -2793,7 +2798,7 @@ class InputHistoryWidget(QWidget):
         self._select_btn.setEnabled(has_checked)
 
     def _copy_selected(self):
-        """复制选中的对话内容为 Markdown 格式到剪贴板"""
+        """复制选中的对话内容（包含完整对话）为 Markdown 格式到剪贴板"""
         selected_items = [i for i in self._message_items if i.checkState() == Qt.Checked]
         
         if not selected_items:
@@ -2804,21 +2809,34 @@ class InputHistoryWidget(QWidget):
         md_lines.append("# 对话记录")
         md_lines.append("")
         md_lines.append(f"**导出时间**: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
-        md_lines.append(f"**选中数量**: {len(selected_items)}")
+        md_lines.append(f"**选中对话数**: {len(selected_items)}")
         md_lines.append("")
         md_lines.append("---")
         md_lines.append("")
         
         for idx, item in enumerate(selected_items, 1):
-            content = item.data(Qt.UserRole + 1)
+            # 获取用户消息内容和时间
+            user_content = item.data(Qt.UserRole + 1)
             timestamp = item.text().split("]")[0].strip("[") if "]" in item.text() else ""
+            log_index = item.data(Qt.UserRole + 2)  # 在完整日志中的索引
             
-            md_lines.append(f"## {idx}. 👤 用户")
+            md_lines.append(f"## {idx}. 对话")
             if timestamp:
                 md_lines.append(f"**时间**: {timestamp}")
             md_lines.append("")
-            md_lines.append(content)
+            
+            # 添加用户输入
+            md_lines.append("**👤 用户:**")
+            md_lines.append(user_content)
             md_lines.append("")
+            
+            # 查找并添加AI输出（用户消息后面的非用户消息）
+            ai_response = self._find_ai_response(log_index)
+            if ai_response:
+                md_lines.append("**🤖 衡天:**")
+                md_lines.append(ai_response)
+                md_lines.append("")
+            
             md_lines.append("---")
             md_lines.append("")
         
@@ -2831,6 +2849,23 @@ class InputHistoryWidget(QWidget):
         # 显示提示
         self._select_btn.setText(f"✅ 已复制 {len(selected_items)} 条")
         QTimer.singleShot(2000, lambda: self._select_btn.setText("📋 复制选中"))
+    
+    def _find_ai_response(self, user_log_index: int) -> str:
+        """查找用户消息后面的AI响应"""
+        # 从用户消息的下一条开始查找
+        responses = []
+        for i in range(user_log_index + 1, len(self._conversation_log)):
+            entry = self._conversation_log[i]
+            role = entry.get("role", "")
+            # 遇到下一个用户消息或系统消息停止
+            if role == "user" or role == "system":
+                break
+            # 收集AI响应和工具输出
+            content = entry.get("content", "")
+            if content:
+                responses.append(content)
+        
+        return "\n\n".join(responses)
 
 
 def format_bytes(n: int) -> str:
