@@ -159,35 +159,37 @@ class KaprekarIdentityAnchor:
     def extract_identity_fingerprint(self) -> Dict:
         """从系统真实身份数据中提取特征值
 
-        读取三个真实数据源：
-          1. 起源证书哈希（身份根源）
-          2. 修改日志完整性哈希（演进轨迹）
-          3. 归档索引哈希（闭环累积）
+        读取两个稳定数据源（排除每轮变动的归档索引）：
+          1. 起源证书哈希（身份根源）— 永不改变
+          2. 修改日志完整性哈希（演进轨迹）— 仅在代码修改时变化
 
-        三者复合SHA256 → 取前8位十六进制 → 转整数 → 模10000
+        二者复合SHA256 → 取前8位十六进制 → 转整数 → 模10000
         → 得到唯一的4位数身份指纹（非任意数字，不可伪造）
+
+        为什么排除 archive_index.json？
+          归档索引每个对话轮次都会增加一条记录，导致SHA256每轮都变，
+          锚定指纹失去稳定性。起源证书和修改日志在系统不变的情况下
+          保持稳定，确保锚定在跨对话、跨会话期间持续有效。
 
         返回:
             {
                 "fingerprint": 4位数指纹,
                 "origin_cert_hash": 起源证书哈希的前16位,
                 "modification_hash": 修改日志哈希的前16位,
-                "archive_hash": 归档索引哈希的前16位,
                 "composite_hash": 复合哈希的前16位,
-                "loop_count": 归档闭环数,
+                "loop_count": 归档闭环数（参考指标，不参与计算）,
                 "source": "真实系统身份数据"
             }
         """
         o_hash = self._get_origin_cert_hash()
         m_hash = self._get_modification_log_hash()
-        a_hash = self._get_archive_index_hash()
 
         self._origin_cert_hash = o_hash
         self._modification_hash = m_hash
 
-        # 复合三个哈希
+        # 复合两个稳定哈希（排除每轮变动的归档索引）
         composite = hashlib.sha256(
-            (o_hash + m_hash + a_hash).encode("utf-8")
+            (o_hash + m_hash).encode("utf-8")
         ).hexdigest()
 
         # 取前8位十六进制 → 整数 → 模10000 → 4位数指纹
@@ -198,7 +200,7 @@ class KaprekarIdentityAnchor:
         if len(set(digits)) == 1:
             fingerprint = (fingerprint + 1234) % 10000
 
-        # 从归档索引获取闭环数
+        # 从归档索引获取闭环数（仅作参考，不参与指纹计算）
         if self._project_root:
             idx_path = os.path.join(self._project_root, "archive", "archive_index.json")
             idx_data = _load_json_safe(idx_path)
@@ -206,13 +208,12 @@ class KaprekarIdentityAnchor:
                 self._archive_loop_count = len(idx_data)
 
         self._identity_fingerprint = fingerprint
-        self._fingerprint_source = "真实系统身份数据（起源证书+修改日志+归档索引）"
+        self._fingerprint_source = "真实系统身份数据（起源证书+修改日志）"
 
         return {
             "fingerprint": fingerprint,
             "origin_cert_hash": o_hash[:16] if o_hash else "N/A",
             "modification_hash": m_hash[:16] if m_hash else "N/A",
-            "archive_hash": a_hash[:16] if a_hash else "N/A",
             "composite_hash": composite[:16],
             "loop_count": self._archive_loop_count,
             "source": self._fingerprint_source
@@ -256,7 +257,6 @@ class KaprekarIdentityAnchor:
             "fingerprint_source": fp_info["source"],
             "origin_cert_hash_preview": fp_info["origin_cert_hash"],
             "modification_hash_preview": fp_info["modification_hash"],
-            "archive_hash_preview": fp_info["archive_hash"],
             "composite_hash_preview": fp_info["composite_hash"],
             "loop_count": fp_info["loop_count"],
             "converged": converge_result["converged"],
@@ -665,14 +665,12 @@ class KaprekarIdentityAnchor:
 
         o_hash = self._get_origin_cert_hash()
         m_hash = self._get_modification_log_hash()
-        a_hash = self._get_archive_index_hash()
 
         o_changed = (locked_o_hash != o_hash) if locked_o_hash else False
         m_changed = (locked_m_hash != m_hash) if locked_m_hash else False
-        a_changed = False  # 归档索引变化不影响锚定（新增闭环是正常行为）
 
         composite = hashlib.sha256(
-            (o_hash + m_hash + a_hash).encode("utf-8")
+            (o_hash + m_hash).encode("utf-8")
         ).hexdigest()
         current_fingerprint = int(composite[:8], 16) % 10000
 
@@ -692,7 +690,6 @@ class KaprekarIdentityAnchor:
             "current_fingerprint": current_fingerprint,
             "origin_cert_hash_changed": o_changed,
             "modification_hash_changed": m_changed,
-            "archive_hash_changed": a_changed,
             "message": "✅ 身份数据一致，锚定有效" if consistent else "❌ 身份数据已变更：请重新执行锚定"
         }
 
@@ -705,6 +702,32 @@ class KaprekarIdentityAnchor:
         if not self._anchor_rule_path or not os.path.exists(self._anchor_rule_path):
             return None
         return _load_json_safe(self._anchor_rule_path)
+
+    def recover_from_file(self) -> bool:
+        """从已写入的锚定规则文件恢复内存状态
+
+        当系统重启后，内存单例丢失但磁盘文件存在时，
+        调用此方法可将锚定状态从文件恢复到内存。
+
+        返回:
+            True 恢复成功 / False 失败
+        """
+        rule_data = self.get_anchor_rule_content()
+        if not rule_data or not rule_data.get("anchor_locked"):
+            return False
+
+        self._is_converged = rule_data.get("converged", False)
+        self._converged_value = rule_data.get("converged_value")
+        self._converged_steps = rule_data.get("converged_steps", 0)
+        self._anchor_locked = True
+        self._lock_time = rule_data.get("lock_time")
+        self._identity_fingerprint = rule_data.get("fingerprint")
+        self._fingerprint_source = rule_data.get("fingerprint_source", "从磁盘文件恢复")
+        self._origin_cert_hash = rule_data.get("origin_cert_hash_preview", "")
+        self._modification_hash = rule_data.get("modification_hash_preview", "")
+        self._archive_loop_count = rule_data.get("archive_loop_count", 0)
+        self._kaprekar_history = rule_data.get("kaprekar_history", [])
+        return True
 
     def reset(self):
         """重置锚定引擎状态（清空历史、解锁锚点）"""

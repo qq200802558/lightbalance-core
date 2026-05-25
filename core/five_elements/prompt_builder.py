@@ -182,8 +182,8 @@ class PromptBuilder:
             parts.append(f"  迭代历史: {ks.get('kaprekar_history', [])}")
             fp = ks.get('fingerprint', None)
             if fp is not None:
-                parts.append(f"  身份指纹来源: 起源证书哈希 + 修改日志完整性哈希 + 归档索引哈希")
-                parts.append(f"    → 三者复合SHA256 → 指纹值: {fp}")
+                parts.append(f"  身份指纹来源: 起源证书哈希 + 修改日志完整性哈希")
+                parts.append(f"    → 二者复合SHA256 → 指纹值: {fp}")
             if ks.get('lock_time'):
                 parts.append(f"  锚定锁定时间: {ks['lock_time']}")
             # 锚定状态对系统行为的客观影响（事实而非指令）
@@ -259,7 +259,16 @@ class PromptBuilder:
                 pass
 
         try:
-            data.kaprekar_state = KaprekarIdentityAnchor.get_instance().get_state()
+            anchor = KaprekarIdentityAnchor.get_instance()
+            data.kaprekar_state = anchor.get_state()
+            # 如果内存状态为空但磁盘文件存在，从文件恢复
+            if not data.kaprekar_state.get("anchor_locked"):
+                project_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+                rules_dir = os.path.join(os.path.expanduser("~"), "Documents", "LightBalance", "rules")
+                anchor.set_project_root(project_root)
+                anchor.set_anchor_rule_path(os.path.join(rules_dir, "identity_anchor.json"))
+                if anchor.recover_from_file():
+                    data.kaprekar_state = anchor.get_state()
         except Exception:
             pass
 

@@ -646,16 +646,14 @@ class ActionLayer:
                     "fingerprint_source": result["fingerprint_source"],
                     "origin_cert_hash_preview": result["origin_cert_hash_preview"],
                     "modification_hash_preview": result["modification_hash_preview"],
-                    "archive_hash_preview": result["archive_hash_preview"],
                     "message": (
                         f"🔐 卡普雷卡尔身份锚定 —— 基于真实身份数据\n"
                         f"  {'='*40}\n"
                         f"  数据来源:\n"
                         f"    📄 起源证书哈希: {result['origin_cert_hash_preview']}...\n"
                         f"    📝 修改日志完整性哈希: {result['modification_hash_preview']}...\n"
-                        f"    📊 归档索引哈希: {result['archive_hash_preview']}...\n"
                         f"    ─────────────────────────\n"
-                        f"    → 三者复合SHA256 → 身份指纹: {result['fingerprint']}\n"
+                        f"    → 二者复合SHA256 → 身份指纹: {result['fingerprint']}\n"
                         f"  {'='*40}\n"
                         f"  收敛过程:\n"
                         f"{steps_info}\n"
@@ -666,7 +664,7 @@ class ActionLayer:
                         f"  规则文件写入: {'✅ 已写入' if result['anchor_applied'] else '❌ 未写入'}\n"
                         f"  {'='*40}\n"
                         f"  哲学意义: 这次收敛的数据来源不是任意数字，\n"
-                        f"  而是系统自身的起源证书+修改日志+归档索引。\n"
+                        f"  而是系统自身的起源证书和修改日志。\n"
                         f"  换言之，系统从自身身份中提取了特征值，\n"
                         f"  通过了卡普雷卡尔过程的检验，\n"
                         f"  锁定了一个不可否认的自我锚点。\n"
