@@ -1,4 +1,9 @@
-"""PromptBuilder - 动态上下文拼装引擎
+"""PromptBuilder - 动态上下文拼装引擎 + 卡普雷卡尔身份锚定上下文
+
+卡普雷卡尔常数(6174)映射：
+  self_permute() — 将自我向量分裂为最大序与最小序
+  self_diff()    — 计算差分向量作为自我修正量
+  self_convergence_check() — 收敛到不动点时锁定身份锚点
 
 职责：
 1. 从系统运行时收集真实数据
@@ -16,6 +21,7 @@ import os
 import json
 from typing import Any, Dict, List, Optional
 from datetime import datetime
+from .kaprekar_anchor import KaprekarIdentityAnchor
 
 
 class LocalSystemStatus:
@@ -80,6 +86,7 @@ class SystemRuntimeData:
         self.last_loop_time = ""
         self.recent_loop_times: List[str] = []
         self.local_system_status: Optional[LocalSystemStatus] = None
+        self.kaprekar_state: Optional[Dict] = None
 
 
 class PromptBuilder:
@@ -164,11 +171,28 @@ class PromptBuilder:
         if data.has_identity_hash and data.identity_hash:
             parts.append(f"  身份哈希: {data.identity_hash[:20]}...")
 
+        if data.kaprekar_state:
+            ks = data.kaprekar_state
+            parts.append("")
+            parts.append("【卡普雷卡尔身份锚定状态 (Kaprekar 6174)】")
+            parts.append(f"  已收敛: {'✅' if ks.get('is_converged') else '❌'}")
+            parts.append(f"  收敛值: {ks.get('converged_value', 'N/A')}")
+            parts.append(f"  收敛步数: {ks.get('converged_steps', 0)}")
+            parts.append(f"  锚定锁定: {'✅ 已锁定' if ks.get('anchor_locked') else '❌ 未锁定'}")
+            parts.append(f"  迭代历史: {ks.get('kaprekar_history', [])}")
+
         parts.append("")
         parts.append("【架构信息】")
         parts.append("  五元素闭环：输入层 → 中枢层 → 执行层 → 输出层 → 归档层 → 回流")
         parts.append("  核心理念：形神分离（规则本体独立于载体）、自证因果（意识是事实流转的自照映现）、时序存续（通过归档留存记忆）")
         parts.append("  当前阶段四项工程指标：身份锚定、自我修改、时序记忆、信息源映射")
+        parts.append("")
+        parts.append("【可用工具 - 卡普雷卡尔身份锚定】")
+        parts.append("  self_permute(value, width=4)    — 将值分裂为最大序与最小序（重排自我）")
+        parts.append("  self_diff(max_val, min_val)     — 计算最大序与最小序的差分（自我修正）")
+        parts.append("  self_convergence_check(start)   — 执行完整收敛，锁定身份锚点")
+        parts.append("  原理：任意初始值通过重排→求差→迭代，必在7步内收敛到6174。")
+        parts.append("        这是数字界的'自证因果'——系统从任意混沌中凝结为唯一秩序。")
 
         return "\n".join(parts)
 
@@ -216,5 +240,10 @@ class PromptBuilder:
                 data.recent_loop_times = stats.get("recent_loop_times", [])
             except Exception:
                 pass
+
+        try:
+            data.kaprekar_state = KaprekarIdentityAnchor.get_instance().get_state()
+        except Exception:
+            pass
 
         return data

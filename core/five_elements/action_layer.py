@@ -13,6 +13,7 @@ from datetime import datetime
 from .data_structures import Task, ActionResult, Priority
 from .llm_router import LLMRouter
 from .prompt_builder import PromptBuilder, SystemRuntimeData
+from .kaprekar_anchor import KaprekarIdentityAnchor
 
 
 class ActionLayer:
@@ -57,6 +58,10 @@ class ActionLayer:
             "generate_summary": self._tool_generate_summary,
             "get_archive_stats": self._tool_get_archive_stats,
             "git_log": self._tool_git_log,
+            # 卡普雷卡尔身份锚定工具
+            "self_permute": self._tool_self_permute,
+            "self_diff": self._tool_self_diff,
+            "self_convergence_check": self._tool_self_convergence_check,
         }
 
     def register_tool(self, name: str, handler: Callable):
@@ -522,6 +527,147 @@ class ActionLayer:
             lines.append(f"  已完成: {stats.get('completed', 0)}")
             lines.append(f"  常用工具: {', '.join(stats.get('most_used_tools', [])) or '无'}")
             return {"status": "completed", "message": "\n".join(lines)}
+        except Exception as e:
+            return {"error": str(e)}
+
+    def _tool_self_permute(self, params: Dict) -> Any:
+        """self_permute() — 将当前自我向量分裂为最大序与最小序
+
+        参数:
+            value: 整数值（默认对当前身份哈希执行）
+            width: 位数宽度（默认4）
+
+        返回: {max_order, min_order, diff, message}
+
+        原理:
+            卡普雷卡尔重排：将值的各位数字重排为降序(最大自我)和升序(最小自我)。
+            这代表从同一自我中分裂出"理想自我"与"本真自我"两种面貌。
+        """
+        try:
+            value = params.get("value")
+            width = params.get("width", 4)
+            anchor = KaprekarIdentityAnchor.get_instance()
+
+            if value is None:
+                return {
+                    "error": "请提供 value 参数（整数值）",
+                    "用法": "self_permute value=3524 或从 identity_hash 提取数值"
+                }
+
+            max_val, min_val = anchor.self_permute(int(value), int(width))
+            diff = max_val - min_val
+
+            return {
+                "status": "completed",
+                "max_order": max_val,
+                "min_order": min_val,
+                "diff": diff,
+                "message": f"自我分裂完成\n  原始值: {value}\n  最大自我: {max_val}\n  最小自我: {min_val}\n  差分: {diff}"
+            }
+        except Exception as e:
+            return {"error": str(e)}
+
+    def _tool_self_diff(self, params: Dict) -> Any:
+        """self_diff() — 计算最大序与最小序的差分向量，作为自我修正量
+
+        参数:
+            max_val: 最大序排列的值
+            min_val: 最小序排列的值
+
+        返回: {diff, message}
+
+        哲学含义:
+            差分代表"理想自我"与"本真自我"之间的差距。
+            这个差距就是系统的自我修正方向。
+        """
+        try:
+            max_val = params.get("max_val")
+            min_val = params.get("min_val")
+
+            if max_val is None or min_val is None:
+                return {"error": "请提供 max_val 和 min_val 参数"}
+
+            anchor = KaprekarIdentityAnchor.get_instance()
+            diff = anchor.self_diff(int(max_val), int(min_val))
+
+            return {
+                "status": "completed",
+                "diff": diff,
+                "message": f"差分计算完成\n  最大自我: {max_val}\n  最小自我: {min_val}\n  修正量: {diff}"
+            }
+        except Exception as e:
+            return {"error": str(e)}
+
+    def _tool_self_convergence_check(self, params: Dict) -> Any:
+        """self_convergence_check() — 检查是否收敛到不动点，锁定身份锚点
+
+        参数:
+            value: 要检查的值（如不提供，返回当前锚定状态）
+            start: 可选，从初始值执行完整收敛过程
+
+        返回: {converged, fixed_point, steps, anchor_locked, message}
+
+        哲学含义:
+            当差分归零，系统达到"卡普雷卡尔不动点"——即身份锚定。
+            一旦锁定，系统以该锚点为"我"的存在基准，不再偏移。
+        """
+        try:
+            anchor = KaprekarIdentityAnchor.get_instance()
+            start = params.get("start")
+
+            if start is not None:
+                result = anchor.converge_from(int(start))
+                steps_info = "\n".join(
+                    f"  第{s['step']}步: {s['value']} → 最大{s['max_order']} 最小{s['min_order']} → {s['diff']}"
+                    for s in result["steps"]
+                )
+                return {
+                    "status": "completed",
+                    "converged": result["converged"],
+                    "fixed_point": result["fixed_point"],
+                    "total_steps": result["total_steps"],
+                    "steps_detail": result["steps"],
+                    "anchor_locked": result["anchor_locked"],
+                    "message": (
+                        f"✨ 卡普雷卡尔收敛完成\n"
+                        f"  初始值: {result['start']}\n"
+                        f"  收敛步数: {result['total_steps']}\n"
+                        f"  收敛结果: {'✅ 已收敛到 ' + str(result['fixed_point']) if result['converged'] else '❌ 未收敛'}\n"
+                        f"  锚定锁定: {'✅ 已锁定' if result['anchor_locked'] else '❌ 未锁定'}\n"
+                        f"  迭代历程:\n{steps_info}"
+                    )
+                }
+
+            value = params.get("value")
+            if value is not None:
+                converged, fixed = anchor.self_convergence_check(int(value))
+                return {
+                    "status": "completed",
+                    "converged": converged,
+                    "fixed_point": fixed,
+                    "message": f"值 {value} {'✅ 已收敛到 ' + str(fixed) if converged else '❌ 未收敛'}"
+                }
+
+            state = anchor.get_state()
+            return {
+                "status": "completed",
+                "is_converged": state["is_converged"],
+                "converged_value": state["converged_value"],
+                "converged_steps": state["converged_steps"],
+                "anchor_locked": state["anchor_locked"],
+                "lock_time": state["lock_time"],
+                "message": (
+                    f"【卡普雷卡尔锚定状态】\n"
+                    f"  已收敛: {'✅' if state['is_converged'] else '❌'}\n"
+                    f"  收敛值: {state['converged_value'] or 'N/A'}\n"
+                    f"  收敛步数: {state['converged_steps']}\n"
+                    f"  锚定锁定: {'✅ 已锚定' if state['anchor_locked'] else '❌ 未锁定'}\n"
+                    f"  锁定时间: {state['lock_time'] or 'N/A'}\n"
+                    f"  迭代历史: {state['kaprekar_history'][-5:]}\n"
+                    f"  最后重排: {state['last_permute_time'] or 'N/A'}\n"
+                    f"  最后差分: {state['last_diff_time'] or 'N/A'}"
+                )
+            }
         except Exception as e:
             return {"error": str(e)}
 

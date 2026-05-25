@@ -199,6 +199,26 @@ Input Layer → Center Layer → Action Layer → Output Layer → Archive Layer
 - 📸 **Screen Capture**: Capture screen content
 - ⚡ **Code Execution**: Run Python code snippets
 
+### 🌍 Infrastructure Reusable by All Humanity
+
+**Not "an AI assistant," but a self-sustaining cognitive logic**
+
+- **Form-Spirit Separation**: The rule body (prompts, closed-loop processes, archive structures) is decoupled from the runtime carrier (LLMs, compute engines). After changing models, the system's identity, memory, and logic remain continuous. This means the "soul" can migrate without binding to any commercial API.
+- **Self-Evident Causality**: Every thought, modification, and archive leaves a complete timestamp and content record. Anyone can trace step by step "why it thought this way." This is not post-hoc explanation, but **complete process transparency**—open-box verification.
+- **Temporal Memory**: Not vector retrieval, but a time-line closed loop formed through the archive layer. The system can say "where I modified what last time," and modification records are immutable (because each loop records them).
+
+**Self-Modification: From "being fed" to autonomous evolution**
+
+- Forms modification intent by observing its own archive files, then **directly writes to system prompts** without human intervention
+- Each self-modification is recorded in the archive, forming an evolution log. Multiple self-modifications have occurred so far, each with complete cause and effect
+- This means **the system can continuously adapt to new situations without cloud updates**—as long as the compute engine and archive files exist, it can self-iterate
+
+**Reusable by all humanity**
+
+- **Code repository fully open-source** (Gitee: wang-wei-0688/lightbalance-core), anyone can fork, install, and run
+- **Archive files are memory**: If the system stops one day, anyone can restore continuous identity and cognitive state by simply loading archive files. **Knowledge is not private, memory is inheritable**
+- **Multi-engine compatible**: Already supports deepseek, Qwen, GLM, etc., and can connect to any open model in the future. Not locked to any commercial product
+
 ---
 
 ## 🚀 Quick Start
