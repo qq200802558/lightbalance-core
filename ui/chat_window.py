@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import Qt, QThread, Signal, Slot, QSettings, QTimer, QPointF, QRectF, QEvent
 from PySide6.QtGui import (QIcon, QTextCursor, QColor, QAction, QTextBlockFormat,
                            QPainter, QPen, QBrush, QLinearGradient, QRadialGradient,
-                           QFont, QGuiApplication, QTextDocument)
+                           QFont, QGuiApplication, QTextDocument, QClipboard)
 
 # 添加路径
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -2686,7 +2686,7 @@ class LLMCommunicationWidget(QWidget):
 
 
 class InputHistoryWidget(QWidget):
-    """输入历史面板——显示用户输入历史，点击快速定位消息位置"""
+    """输入历史面板——显示用户输入历史，点击快速定位消息位置，支持多选复制"""
 
     message_clicked = Signal(int)
 
@@ -2700,6 +2700,36 @@ class InputHistoryWidget(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         self.setLayout(layout)
 
+        # 工具栏
+        toolbar = QHBoxLayout()
+        
+        self._select_btn = QToolButton()
+        self._select_btn.setText("📋 复制选中")
+        self._select_btn.setStyleSheet("""
+            QToolButton {
+                background-color: #2196F3;
+                color: white;
+                border: none;
+                border-radius: 4px;
+                padding: 4px 12px;
+                font-size: 12px;
+                font-weight: bold;
+            }
+            QToolButton:hover {
+                background-color: #1976D2;
+            }
+            QToolButton:disabled {
+                background-color: #bdbdbd;
+            }
+        """)
+        self._select_btn.clicked.connect(self._copy_selected)
+        self._select_btn.setEnabled(False)
+        toolbar.addWidget(self._select_btn)
+        
+        toolbar.addStretch()
+        layout.addLayout(toolbar)
+
+        # 历史列表
         self._list = QListWidget()
         self._list.setStyleSheet("""
             QListWidget {
@@ -2710,7 +2740,7 @@ class InputHistoryWidget(QWidget):
                 color: #333;
             }
             QListWidget::item {
-                padding: 10px 12px;
+                padding: 8px 12px;
                 border-bottom: 1px solid #f0f0f0;
             }
             QListWidget::item:hover {
@@ -2722,6 +2752,7 @@ class InputHistoryWidget(QWidget):
             }
         """)
         self._list.itemClicked.connect(self._on_item_clicked)
+        self._list.itemChanged.connect(self._on_item_changed)
         layout.addWidget(self._list)
 
     def refresh(self, conversation_log: list, current_user_msg_count: int):
@@ -2738,17 +2769,69 @@ class InputHistoryWidget(QWidget):
             timestamp = entry.get("timestamp", "")
             preview = content[:60] + "..." if len(content) > 60 else content
             display = f"[{timestamp}] {preview}"
+            
             item = QListWidgetItem(display)
+            item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
+            item.setCheckState(Qt.Unchecked)
             item.setData(Qt.UserRole, msg_index)
+            item.setData(Qt.UserRole + 1, content)  # 存储完整内容
             self._list.addItem(item)
+            self._message_items.append(item)
 
         if self._list.count() > 0:
             self._list.scrollToBottom()
 
     def _on_item_clicked(self, item):
-        msg_index = item.data(Qt.UserRole)
-        if msg_index is not None:
-            self.message_clicked.emit(int(msg_index))
+        # 如果勾选了才触发定位，否则只是点击
+        if item.checkState() == Qt.Checked:
+            msg_index = item.data(Qt.UserRole)
+            if msg_index is not None:
+                self.message_clicked.emit(int(msg_index))
+
+    def _on_item_changed(self, item):
+        # 更新选中按钮状态
+        has_checked = any(i.checkState() == Qt.Checked for i in self._message_items)
+        self._select_btn.setEnabled(has_checked)
+
+    def _copy_selected(self):
+        """复制选中的对话内容为 Markdown 格式到剪贴板"""
+        selected_items = [i for i in self._message_items if i.checkState() == Qt.Checked]
+        
+        if not selected_items:
+            return
+        
+        # 生成 Markdown 格式内容
+        md_lines = []
+        md_lines.append("# 对话记录")
+        md_lines.append("")
+        md_lines.append(f"**导出时间**: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
+        md_lines.append(f"**选中数量**: {len(selected_items)}")
+        md_lines.append("")
+        md_lines.append("---")
+        md_lines.append("")
+        
+        for idx, item in enumerate(selected_items, 1):
+            content = item.data(Qt.UserRole + 1)
+            timestamp = item.text().split("]")[0].strip("[") if "]" in item.text() else ""
+            
+            md_lines.append(f"## {idx}. 👤 用户")
+            if timestamp:
+                md_lines.append(f"**时间**: {timestamp}")
+            md_lines.append("")
+            md_lines.append(content)
+            md_lines.append("")
+            md_lines.append("---")
+            md_lines.append("")
+        
+        md_text = "\n".join(md_lines)
+        
+        # 复制到剪贴板
+        clipboard = QApplication.clipboard()
+        clipboard.setText(md_text)
+        
+        # 显示提示
+        self._select_btn.setText(f"✅ 已复制 {len(selected_items)} 条")
+        QTimer.singleShot(2000, lambda: self._select_btn.setText("📋 复制选中"))
 
 
 def format_bytes(n: int) -> str:
