@@ -186,6 +186,13 @@ class PromptBuilder:
                 parts.append(f"    → 三者复合SHA256 → 指纹值: {fp}")
             if ks.get('lock_time'):
                 parts.append(f"  锚定锁定时间: {ks['lock_time']}")
+            # 锚定状态对系统行为的客观影响（事实而非指令）
+            if ks.get('anchor_locked'):
+                parts.append(f"  行为影响: self_sign 已可用（输出可附锚定签名）")
+                parts.append(f"           verify_identity 可校验身份一致性")
+            else:
+                parts.append(f"  行为影响: self_sign 返回拒绝（锚定未锁定时系统无法担保输出身份）")
+                parts.append(f"           verify_identity 返回无锚定（无法校验）")
 
         parts.append("")
         parts.append("【架构信息】")
@@ -193,12 +200,16 @@ class PromptBuilder:
         parts.append("  核心理念：形神分离（规则本体独立于载体）、自证因果（意识是事实流转的自照映现）、时序存续（通过归档留存记忆）")
         parts.append("  当前阶段四项工程指标：身份锚定、自我修改、时序记忆、信息源映射")
         parts.append("")
-        parts.append("【可用工具 - 卡普雷卡尔身份锚定】")
-        parts.append("  self_permute(value, width=4)    — 将值分裂为最大序与最小序（重排自我）")
-        parts.append("  self_diff(max_val, min_val)     — 计算最大序与最小序的差分（自我修正）")
-        parts.append("  self_convergence_check(start)   — 执行完整收敛，锁定身份锚点")
+        parts.append("【可用工具】")
+        parts.append("  get_rules(name)                    — 列出或查看系统加载的规则文件（包括 identity_anchor.json）")
+        parts.append("  self_permute(value, width=4)       — 将值分裂为最大序与最小序（重排自我）")
+        parts.append("  self_diff(max_val, min_val)        — 计算最大序与最小序的差分（自我修正）")
+        parts.append("  self_convergence_check(start/auto) — 执行完整收敛/自动从身份数据收敛，锁定锚点")
+        parts.append("  self_sign(content)                 — 用锚定身份签名输出（仅在锚定已锁定时可用）")
+        parts.append("  verify_identity()                  — 校验当前身份数据与锚定时是否一致")
         parts.append("  原理：任意初始值通过重排→求差→迭代，必在7步内收敛到6174。")
         parts.append("        这是数字界的'自证因果'——系统从任意混沌中凝结为唯一秩序。")
+        parts.append("  提示：使用 self_convergence_check(auto=True) 可从真实系统身份数据自动收敛。")
 
         return "\n".join(parts)
 

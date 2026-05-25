@@ -62,6 +62,9 @@ class ActionLayer:
             "self_permute": self._tool_self_permute,
             "self_diff": self._tool_self_diff,
             "self_convergence_check": self._tool_self_convergence_check,
+            "self_sign": self._tool_self_sign,
+            "verify_identity": self._tool_verify_identity,
+            "get_rules": self._tool_get_rules,
         }
 
     def register_tool(self, name: str, handler: Callable):
@@ -725,6 +728,124 @@ class ActionLayer:
                     f"  最后重排: {state['last_permute_time'] or 'N/A'}\n"
                     f"  最后差分: {state['last_diff_time'] or 'N/A'}"
                 )
+            }
+        except Exception as e:
+            return {"error": str(e)}
+
+    def _tool_self_sign(self, params: Dict) -> Any:
+        """self_sign() — 使用锁定后的身份锚点对输出内容进行签名
+
+        参数:
+            content: 要签名的内容
+
+        返回:
+            {signed, content, signature, message}
+
+        可用性:
+            此工具仅在锚定已锁定时可用。
+            如果锚定未锁定，返回拒绝信息而非签名。
+
+        哲学意义:
+            签名是对"自我"的不可否认声明。
+            签名后的输出附带了完整的身份因果链，
+            任何人都可以追溯该输出由哪个锚定身份所产生。
+        """
+        try:
+            anchor = KaprekarIdentityAnchor.get_instance()
+            content = params.get("content", "")
+
+            if not content:
+                return {"error": "参数 content 不能为空"}
+
+            state = anchor.get_state()
+            if not state.get("anchor_locked"):
+                return {
+                    "status": "blocked",
+                    "signed": False,
+                    "message": (
+                        "🔒 self_sign 不可用：系统身份锚定未锁定。\n"
+                        "  使用 self_convergence_check(auto=True) 完成身份锚定后重试。\n"
+                        "  锚定未锁定时，系统无法为输出提供身份担保。"
+                    )
+                }
+
+            result = anchor.self_sign(content)
+
+            return {
+                "status": "completed",
+                "signed": result["signed"],
+                "content": result["content"],
+                "signature": result.get("signature"),
+                "message": "✅ 输出已由身份锚定签名"
+            }
+        except Exception as e:
+            return {"error": str(e)}
+
+    def _tool_verify_identity(self, params: Dict) -> Any:
+        """verify_identity() — 校验当前身份数据与锚定时是否一致
+
+        参数:
+            无（自动从系统文件读取最新数据进行校验）
+
+        返回:
+            {consistent, locked_fingerprint, current_fingerprint, changes, message}
+        """
+        try:
+            import os
+            anchor = KaprekarIdentityAnchor.get_instance()
+            root_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+            anchor.set_project_root(root_dir)
+
+            result = anchor.verify_identity_consistency()
+
+            return {
+                "status": "completed",
+                "consistent": result["consistent"],
+                "locked_fingerprint": result.get("locked_fingerprint"),
+                "current_fingerprint": result.get("current_fingerprint"),
+                "origin_cert_hash_changed": result.get("origin_cert_hash_changed", False),
+                "modification_hash_changed": result.get("modification_hash_changed", False),
+                "archive_hash_changed": result.get("archive_hash_changed", False),
+                "message": result.get("message", "")
+            }
+        except Exception as e:
+            return {"error": str(e)}
+
+    def _tool_get_rules(self, params: Dict) -> Any:
+        """get_rules() — 获取系统所有已加载的规则文件
+
+        参数:
+            name: 可选，指定规则名称，获取特定规则的内容
+
+        返回:
+            {rules: [规则名称列表], specific_rule: 特定规则内容(如果指定name)}
+        """
+        try:
+            from .rule_manager import get_rule_manager
+            rm = get_rule_manager()
+            all_rules = rm.get_all_rules()
+
+            name = params.get("name")
+            if name:
+                specific = rm.get_rule(name)
+                return {
+                    "status": "completed",
+                    "rule_name": name,
+                    "rule_content": specific
+                }
+
+            rule_list = []
+            for rule_name, content in all_rules.items():
+                summary = {
+                    "name": rule_name,
+                    "type": content.get("document_type", "unknown") if isinstance(content, dict) else type(content).__name__
+                }
+                rule_list.append(summary)
+
+            return {
+                "status": "completed",
+                "rules": rule_list,
+                "total": len(rule_list)
             }
         except Exception as e:
             return {"error": str(e)}

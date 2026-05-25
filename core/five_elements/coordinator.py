@@ -320,6 +320,27 @@ class FiveElementsCoordinator:
             lines.append(f"  常用工具: {', '.join(archive_stats.get('most_used_tools', [])) or '无'}")
 
             lines.append("")
+            lines.append("【身份锚定层】")
+            try:
+                anchor = KaprekarIdentityAnchor.get_instance()
+                state = anchor.get_state()
+                lines.append(f"  已收敛: {'✅' if state['is_converged'] else '❌'}")
+                lines.append(f"  锚定锁定: {'✅ 已锁定' if state['anchor_locked'] else '❌ 未锁定'}")
+                lines.append(f"  指纹值: {state['fingerprint'] or 'N/A'}")
+                if state['anchor_locked']:
+                    lines.append(f"  锁定时间: {state['lock_time'] or 'N/A'}")
+                    lines.append(f"  指纹来源: {state['fingerprint_source']}")
+                    # 校验身份一致性
+                    from .kaprekar_anchor import KaprekarIdentityAnchor
+                    # re-read project root for verification
+                    import os as _os
+                    anchor.set_project_root(_os.path.dirname(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))))
+                    v = anchor.verify_identity_consistency()
+                    lines.append(f"  身份一致性: {'✅ 一致' if v['consistent'] else '❌ 不一致'}")
+            except Exception as e:
+                lines.append(f"  状态: 获取失败 ({e})")
+
+            lines.append("")
             lines.append("✅ 自检完成，系统运行正常")
         except Exception as e:
             lines.append(f"❌ 自检执行失败: {e}")

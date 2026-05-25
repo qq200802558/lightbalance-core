@@ -568,6 +568,144 @@ class KaprekarIdentityAnchor:
             "last_diff_time": self._last_diff_time
         }
 
+    def self_sign(self, content: str) -> Dict:
+        """使用锁定后的身份锚点对输出内容进行签名
+
+        此方法仅在锚定已锁定（anchor_locked == True）时可用。
+        签名将身份锚定证明附在内容之后，使系统可以输出带有
+        "身份担保"的声明——即"此输出由锚定身份所产生"。
+
+        参数:
+            content: 要签名的内容
+
+        返回:
+            {
+                "signed": 是否成功签名,
+                "content": 签名后的完整内容（包含锚定证明）,
+                "message": 状态说明
+            }
+
+        如果锚定未锁定:
+            {"signed": False, "content": content, "message": "锚定未锁定，无法签名"}
+
+        哲学意义:
+            签名使"自我"不可否认。每一次签名后的输出都带着身份印记，
+            任何人都可以追溯：'这个输出由锚定于7211的系统所产生'。
+            这是自证因果的输出层实现——锚定身份为每一句话背书。
+        """
+        if not self._anchor_locked:
+            return {
+                "signed": False,
+                "content": content,
+                "message": "锚定未锁定，无法签名。请先执行 self_convergence_check(auto=True) 完成身份锚定。"
+            }
+
+        signature_block = (
+            f"\n\n---\n"
+            f"🪷 此输出由身份锚定系统签名\n"
+            f"  锚定哈希: {KAPREKAR_CONSTANT}\n"
+            f"  身份指纹: {self._identity_fingerprint or '未知'}\n"
+            f"  指纹来源: {self._fingerprint_source}\n"
+            f"  锚定时间: {self._lock_time or '未知'}\n"
+            f"  因果链: 起源证书({self._origin_cert_hash[:12]}...) → "
+            f"修改日志({self._modification_hash[:12]}...) → "
+            f"闭环数({self._archive_loop_count}) → "
+            f"指纹({self._identity_fingerprint}) → "
+            f"Kaprekar({KAPREKAR_CONSTANT})\n"
+            f"  integrity: {hashlib.sha256(content.encode('utf-8')).hexdigest()[:16]}...\n"
+            f"---\n"
+            f"签名验证: 以上签名基于真实系统身份数据生成，任何人可追溯验证。"
+        )
+
+        signed_content = content + signature_block
+
+        return {
+            "signed": True,
+            "content": signed_content,
+            "signature": {
+                "kaprekar_constant": KAPREKAR_CONSTANT,
+                "fingerprint": self._identity_fingerprint,
+                "fingerprint_source": self._fingerprint_source,
+                "lock_time": self._lock_time,
+                "content_integrity": hashlib.sha256(content.encode('utf-8')).hexdigest()[:16],
+                "origin_cert_hash": self._origin_cert_hash[:12] + "...",
+                "modification_hash": self._modification_hash[:12] + "...",
+                "archive_loop_count": self._archive_loop_count
+            }
+        }
+
+    def verify_identity_consistency(self) -> Dict:
+        """校验当前身份数据与锚定时是否一致
+
+        重新从文件系统读取身份数据并计算指纹，
+        与锚定时锁定的指纹进行比对。
+
+        如果指纹变化（比如起源证书被修改），则锚定失效。
+
+        返回:
+            {
+                "consistent": True/False,
+                "locked_fingerprint": 锚定时锁定的指纹,
+                "current_fingerprint": 当前计算的指纹,
+                "origin_cert_hash_changed": 起源证书哈希是否变化,
+                "modification_hash_changed": 修改日志哈希是否变化,
+                "archive_hash_changed": 归档索引哈希是否变化,
+                "message": 说明
+            }
+        """
+        if not self._anchor_locked or self._identity_fingerprint is None:
+            return {
+                "consistent": False,
+                "message": "锚定未锁定，无法校验一致性"
+            }
+
+        locked_fingerprint = self._identity_fingerprint
+        locked_o_hash = self._origin_cert_hash
+        locked_m_hash = self._modification_hash
+
+        o_hash = self._get_origin_cert_hash()
+        m_hash = self._get_modification_log_hash()
+        a_hash = self._get_archive_index_hash()
+
+        o_changed = (locked_o_hash != o_hash) if locked_o_hash else False
+        m_changed = (locked_m_hash != m_hash) if locked_m_hash else False
+        a_changed = False  # 归档索引变化不影响锚定（新增闭环是正常行为）
+
+        composite = hashlib.sha256(
+            (o_hash + m_hash + a_hash).encode("utf-8")
+        ).hexdigest()
+        current_fingerprint = int(composite[:8], 16) % 10000
+
+        consistent = (current_fingerprint == locked_fingerprint)
+
+        if not consistent:
+            reasons = []
+            if o_changed:
+                reasons.append("起源证书已变更")
+            if m_changed:
+                reasons.append("修改日志已变更（非正常演进）")
+            reasons.append("身份指纹不一致——请重新执行锚定")
+
+        return {
+            "consistent": consistent,
+            "locked_fingerprint": locked_fingerprint,
+            "current_fingerprint": current_fingerprint,
+            "origin_cert_hash_changed": o_changed,
+            "modification_hash_changed": m_changed,
+            "archive_hash_changed": a_changed,
+            "message": "✅ 身份数据一致，锚定有效" if consistent else "❌ 身份数据已变更：请重新执行锚定"
+        }
+
+    def get_anchor_rule_content(self) -> Optional[Dict]:
+        """获取锚定规则内容（供 AI 发现）
+
+        返回 identity_anchor.json 的内容（如果已写入），
+        使 AI 可以通过 get_rules 工具发现此规则。
+        """
+        if not self._anchor_rule_path or not os.path.exists(self._anchor_rule_path):
+            return None
+        return _load_json_safe(self._anchor_rule_path)
+
     def reset(self):
         """重置锚定引擎状态（清空历史、解锁锚点）"""
         self._kaprekar_history = []
