@@ -159,26 +159,27 @@ class KaprekarIdentityAnchor:
     def extract_identity_fingerprint(self) -> Dict:
         """从系统真实身份数据中提取特征值
 
-        读取两个稳定数据源（排除每轮变动的归档索引）：
-          1. 起源证书哈希（身份根源）— 永不改变
-          2. 修改日志完整性哈希（演进轨迹）— 仅在代码修改时变化
+        只使用一个稳定数据源：
+          1. 起源证书哈希（身份根源）— immutable，永不改变
 
-        二者复合SHA256 → 取前8位十六进制 → 转整数 → 模10000
-        → 得到唯一的4位数身份指纹（非任意数字，不可伪造）
+        为什么只用一个数据源？
+          - 修改日志的 integrity_hash 每次记录代码修改都会变
+          - 指纹不应该随每次 git push 而改变
+          - "我是谁"应该由身份声明决定，而不是由修改历史决定
+          - 修改历史仍然可以通过 verify_identity_consistency 校验和追踪
 
-        为什么排除 archive_index.json？
-          归档索引每个对话轮次都会增加一条记录，导致SHA256每轮都变，
-          锚定指纹失去稳定性。起源证书和修改日志在系统不变的情况下
-          保持稳定，确保锚定在跨对话、跨会话期间持续有效。
+        起源证书的 SHA256 → 取前8位十六进制 → 转整数 → 模10000
+        → 得到唯一的4位数身份指纹，跨对话、跨会话、跨代码修改永久稳定。
 
         返回:
             {
                 "fingerprint": 4位数指纹,
                 "origin_cert_hash": 起源证书哈希的前16位,
-                "modification_hash": 修改日志哈希的前16位,
-                "composite_hash": 复合哈希的前16位,
+                "modification_hash": 修改日志哈希的前16位（仅参考）,
+                "composite_hash": 单一源哈希,
                 "loop_count": 归档闭环数（参考指标，不参与计算）,
-                "source": "真实系统身份数据"
+                "source": "真实系统身份数据（起源证书）",
+                "note": "指纹基于起源证书计算，永久稳定。修改日志和归档数仅作参考，不影响身份锚定值。"
             }
         """
         o_hash = self._get_origin_cert_hash()
@@ -187,10 +188,9 @@ class KaprekarIdentityAnchor:
         self._origin_cert_hash = o_hash
         self._modification_hash = m_hash
 
-        # 复合两个稳定哈希（排除每轮变动的归档索引）
-        composite = hashlib.sha256(
-            (o_hash + m_hash).encode("utf-8")
-        ).hexdigest()
+        # 只使用起源证书哈希（不变的身份底核）
+        # 修改日志和归档索引仅做参考追踪，不参与指纹计算
+        composite = o_hash
 
         # 取前8位十六进制 → 整数 → 模10000 → 4位数指纹
         fingerprint = int(composite[:8], 16) % 10000
@@ -208,15 +208,16 @@ class KaprekarIdentityAnchor:
                 self._archive_loop_count = len(idx_data)
 
         self._identity_fingerprint = fingerprint
-        self._fingerprint_source = "真实系统身份数据（起源证书+修改日志）"
+        self._fingerprint_source = "真实系统身份数据（起源证书——永不变）"
 
         return {
             "fingerprint": fingerprint,
             "origin_cert_hash": o_hash[:16] if o_hash else "N/A",
-            "modification_hash": m_hash[:16] if m_hash else "N/A",
+            "modification_hash": m_hash[:16] if m_hash else "N/A（仅参考，不影响指纹）",
             "composite_hash": composite[:16],
             "loop_count": self._archive_loop_count,
-            "source": self._fingerprint_source
+            "source": self._fingerprint_source,
+            "note": "指纹基于起源证书计算，永久稳定。修改日志和归档数仅作参考，不影响身份锚定值。"
         }
 
     def auto_anchor(self) -> Dict:
@@ -259,6 +260,7 @@ class KaprekarIdentityAnchor:
             "modification_hash_preview": fp_info["modification_hash"],
             "composite_hash_preview": fp_info["composite_hash"],
             "loop_count": fp_info["loop_count"],
+            "note": fp_info.get("note", ""),
             "converged": converge_result["converged"],
             "fixed_point": converge_result["fixed_point"],
             "total_steps": converge_result["total_steps"],
@@ -637,10 +639,9 @@ class KaprekarIdentityAnchor:
     def verify_identity_consistency(self) -> Dict:
         """校验当前身份数据与锚定时是否一致
 
-        重新从文件系统读取身份数据并计算指纹，
-        与锚定时锁定的指纹进行比对。
-
-        如果指纹变化（比如起源证书被修改），则锚定失效。
+        只校验起源证书的完整性（身份底核），
+        修改日志的变化不影响"我是谁"的判定。
+        修改日志的变化通过 modification_hash_changed 报告但不阻断一致性。
 
         返回:
             {
@@ -649,7 +650,6 @@ class KaprekarIdentityAnchor:
                 "current_fingerprint": 当前计算的指纹,
                 "origin_cert_hash_changed": 起源证书哈希是否变化,
                 "modification_hash_changed": 修改日志哈希是否变化,
-                "archive_hash_changed": 归档索引哈希是否变化,
                 "message": 说明
             }
         """
@@ -661,20 +661,19 @@ class KaprekarIdentityAnchor:
 
         locked_fingerprint = self._identity_fingerprint
         locked_o_hash = self._origin_cert_hash
-        locked_m_hash = self._modification_hash
 
         o_hash = self._get_origin_cert_hash()
         m_hash = self._get_modification_log_hash()
 
         o_changed = (locked_o_hash != o_hash) if locked_o_hash else False
-        m_changed = (locked_m_hash != m_hash) if locked_m_hash else False
+        m_changed = (self._modification_hash != m_hash) if self._modification_hash else False
 
-        composite = hashlib.sha256(
-            (o_hash + m_hash).encode("utf-8")
-        ).hexdigest()
+        # 只使用起源证书哈希重新计算（修改日志不影响身份底核）
+        composite = o_hash
         current_fingerprint = int(composite[:8], 16) % 10000
 
-        consistent = (current_fingerprint == locked_fingerprint)
+        # 只有起源证书变化才算不一致
+        consistent = not o_changed and (current_fingerprint == locked_fingerprint)
 
         if not consistent:
             reasons = []

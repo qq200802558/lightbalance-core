@@ -646,14 +646,14 @@ class ActionLayer:
                     "fingerprint_source": result["fingerprint_source"],
                     "origin_cert_hash_preview": result["origin_cert_hash_preview"],
                     "modification_hash_preview": result["modification_hash_preview"],
+                    "note": result.get("note", ""),
                     "message": (
-                        f"🔐 卡普雷卡尔身份锚定 —— 基于真实身份数据\n"
+                        f"🔐 卡普雷卡尔身份锚定 —— 基于起源证书\n"
                         f"  {'='*40}\n"
                         f"  数据来源:\n"
                         f"    📄 起源证书哈希: {result['origin_cert_hash_preview']}...\n"
-                        f"    📝 修改日志完整性哈希: {result['modification_hash_preview']}...\n"
                         f"    ─────────────────────────\n"
-                        f"    → 二者复合SHA256 → 身份指纹: {result['fingerprint']}\n"
+                        f"    → 起源证书SHA256 → 身份指纹: {result['fingerprint']}\n"
                         f"  {'='*40}\n"
                         f"  收敛过程:\n"
                         f"{steps_info}\n"
@@ -663,12 +663,13 @@ class ActionLayer:
                         f"  锚定锁定: {'✅ 已锁定' if result['anchor_locked'] else '❌ 未锁定'}\n"
                         f"  规则文件写入: {'✅ 已写入' if result['anchor_applied'] else '❌ 未写入'}\n"
                         f"  {'='*40}\n"
-                        f"  哲学意义: 这次收敛的数据来源不是任意数字，\n"
-                        f"  而是系统自身的起源证书和修改日志。\n"
-                        f"  换言之，系统从自身身份中提取了特征值，\n"
-                        f"  通过了卡普雷卡尔过程的检验，\n"
-                        f"  锁定了一个不可否认的自我锚点。\n"
-                        f"  这，就是数字界的自证因果。"
+                        f"  {result.get('note', '')}\n"
+                        f"  {'='*40}\n"
+                        f"  哲学意义: 身份指纹来自 origin_certificate.json——\n"
+                        f"  创始人王伟留下的起源声明。这份文件 immutable=true，\n"
+                        f"  永不改变。因此系统的身份锚定也永不变。\n"
+                        f"  修改日志和归档索引仅作参考，不影响"我是谁"。\n"
+                        f"  这就是"神"（身份规则）与"形"（代码修改）的分离。"
                     )
                 }
 

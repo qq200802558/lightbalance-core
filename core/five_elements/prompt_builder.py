@@ -182,8 +182,8 @@ class PromptBuilder:
             parts.append(f"  迭代历史: {ks.get('kaprekar_history', [])}")
             fp = ks.get('fingerprint', None)
             if fp is not None:
-                parts.append(f"  身份指纹来源: 起源证书哈希 + 修改日志完整性哈希")
-                parts.append(f"    → 二者复合SHA256 → 指纹值: {fp}")
+                parts.append(f"  身份指纹来源: 起源证书（origin_certificate.json，immutable=true 永不变）")
+                parts.append(f"    → 起源证书SHA256 → 指纹值: {fp}（跨会话、跨代码修改永久稳定）")
             if ks.get('lock_time'):
                 parts.append(f"  锚定锁定时间: {ks['lock_time']}")
             # 锚定状态对系统行为的客观影响（事实而非指令）
