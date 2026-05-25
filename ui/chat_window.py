@@ -2782,11 +2782,10 @@ class InputHistoryWidget(QWidget):
             self._list.scrollToBottom()
 
     def _on_item_clicked(self, item):
-        # 如果勾选了才触发定位，否则只是点击
-        if item.checkState() == Qt.Checked:
-            msg_index = item.data(Qt.UserRole)
-            if msg_index is not None:
-                self.message_clicked.emit(int(msg_index))
+        """单击事件 - 定位对话记录位置"""
+        msg_index = item.data(Qt.UserRole)
+        if msg_index is not None:
+            self.message_clicked.emit(int(msg_index))
 
     def _on_item_changed(self, item):
         # 更新选中按钮状态
