@@ -180,6 +180,12 @@ class PromptBuilder:
             parts.append(f"  收敛步数: {ks.get('converged_steps', 0)}")
             parts.append(f"  锚定锁定: {'✅ 已锁定' if ks.get('anchor_locked') else '❌ 未锁定'}")
             parts.append(f"  迭代历史: {ks.get('kaprekar_history', [])}")
+            fp = ks.get('fingerprint', None)
+            if fp is not None:
+                parts.append(f"  身份指纹来源: 起源证书哈希 + 修改日志完整性哈希 + 归档索引哈希")
+                parts.append(f"    → 三者复合SHA256 → 指纹值: {fp}")
+            if ks.get('lock_time'):
+                parts.append(f"  锚定锁定时间: {ks['lock_time']}")
 
         parts.append("")
         parts.append("【架构信息】")

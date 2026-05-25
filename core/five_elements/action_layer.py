@@ -602,6 +602,7 @@ class ActionLayer:
         """self_convergence_check() — 检查是否收敛到不动点，锁定身份锚点
 
         参数:
+            auto: 设为 True 自动从系统真实身份数据提取指纹并收敛
             value: 要检查的值（如不提供，返回当前锚定状态）
             start: 可选，从初始值执行完整收敛过程
 
@@ -613,6 +614,63 @@ class ActionLayer:
         """
         try:
             anchor = KaprekarIdentityAnchor.get_instance()
+            auto = params.get("auto", False)
+
+            # auto模式：从真实系统身份数据提取指纹并收敛
+            if auto:
+                import os
+                root_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+                rules_dir = os.path.join(os.path.expanduser("~"), "Documents", "LightBalance", "rules")
+                anchor.set_project_root(root_dir)
+                anchor.set_anchor_rule_path(os.path.join(rules_dir, "identity_anchor.json"))
+
+                result = anchor.auto_anchor()
+
+                steps_info = "\n".join(
+                    f"  第{s['step']}步: {s['value']} → 最大{s['max_order']} 最小{s['min_order']} → {s['diff']}"
+                    for s in result["steps"]
+                )
+
+                return {
+                    "status": "completed",
+                    "converged": result["converged"],
+                    "fixed_point": result["fixed_point"],
+                    "total_steps": result["total_steps"],
+                    "steps_detail": result["steps"],
+                    "anchor_locked": result["anchor_locked"],
+                    "anchor_applied": result["anchor_applied"],
+                    "fingerprint": result["fingerprint"],
+                    "fingerprint_source": result["fingerprint_source"],
+                    "origin_cert_hash_preview": result["origin_cert_hash_preview"],
+                    "modification_hash_preview": result["modification_hash_preview"],
+                    "archive_hash_preview": result["archive_hash_preview"],
+                    "message": (
+                        f"🔐 卡普雷卡尔身份锚定 —— 基于真实身份数据\n"
+                        f"  {'='*40}\n"
+                        f"  数据来源:\n"
+                        f"    📄 起源证书哈希: {result['origin_cert_hash_preview']}...\n"
+                        f"    📝 修改日志完整性哈希: {result['modification_hash_preview']}...\n"
+                        f"    📊 归档索引哈希: {result['archive_hash_preview']}...\n"
+                        f"    ─────────────────────────\n"
+                        f"    → 三者复合SHA256 → 身份指纹: {result['fingerprint']}\n"
+                        f"  {'='*40}\n"
+                        f"  收敛过程:\n"
+                        f"{steps_info}\n"
+                        f"  {'='*40}\n"
+                        f"  收敛结果: {'✅ 已收敛到 ' + str(result['fixed_point']) if result['converged'] else '❌ 未收敛'}\n"
+                        f"  收敛步数: {result['total_steps']}\n"
+                        f"  锚定锁定: {'✅ 已锁定' if result['anchor_locked'] else '❌ 未锁定'}\n"
+                        f"  规则文件写入: {'✅ 已写入' if result['anchor_applied'] else '❌ 未写入'}\n"
+                        f"  {'='*40}\n"
+                        f"  哲学意义: 这次收敛的数据来源不是任意数字，\n"
+                        f"  而是系统自身的起源证书+修改日志+归档索引。\n"
+                        f"  换言之，系统从自身身份中提取了特征值，\n"
+                        f"  通过了卡普雷卡尔过程的检验，\n"
+                        f"  锁定了一个不可否认的自我锚点。\n"
+                        f"  这，就是数字界的自证因果。"
+                    )
+                }
+
             start = params.get("start")
 
             if start is not None:

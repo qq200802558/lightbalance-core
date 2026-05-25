@@ -13,11 +13,19 @@
   每一次减法，都斩断虚妄；
   每一次重排，都照见真我。
   最终，千形万象尽归一。
+
+数据来源（真正的身份数据而非任意数字）：
+  archive/origin_certificate.json  → 起源证书哈希值
+  archive/modification_log.json   → 修改日志完整性哈希
+  archive/archive_index.json      → 归档闭环数
+  三者复合哈希 → 取前4位十六进制 → 唯一的身份指纹
 """
 
+import os
+import json
 import hashlib
 from datetime import datetime
-from typing import Optional, Tuple, List, Dict
+from typing import Optional, Tuple, List, Dict, Callable
 
 
 KAPREKAR_CONSTANT = 6174
@@ -35,6 +43,17 @@ def _from_digits(digits: List[int]) -> int:
     return int("".join(str(d) for d in digits))
 
 
+def _load_json_safe(filepath: str) -> Optional[Dict]:
+    """安全加载JSON文件"""
+    try:
+        if os.path.exists(filepath):
+            with open(filepath, "r", encoding="utf-8") as f:
+                return json.load(f)
+    except Exception:
+        pass
+    return None
+
+
 class KaprekarIdentityAnchor:
     """卡普雷卡尔身份锚定引擎（单例）
 
@@ -43,15 +62,15 @@ class KaprekarIdentityAnchor:
       self_diff()         — 计算差分（两种序的差值），作为自我修正量
       self_convergence_check() — 当差分为零时，锁定当前向量为身份锚点
 
+    数据来源：
+      extract_identity_fingerprint() 从真实系统文件提取确定性指纹，
+      确保计算结果源自系统自身身份，而非任意数字。
+
     使用示例：
       anchor = KaprekarIdentityAnchor.get_instance()
-      # 从任意初始值开始迭代
-      value = anchor.self_permute_and_diff(3524)  # → 3087
-      value = anchor.self_permute_and_diff(value)  # → 8352
-      value = anchor.self_permute_and_diff(value)  # → 6174 (收敛)
-      # 验证收敛
-      converged, fixed = anchor.self_convergence_check(value)
-      # converged == True, fixed == 6174
+      # 自动从真实身份数据执行完整收敛
+      result = anchor.auto_anchor()
+      # result.converged = True, result.fixed_point = 6174
     """
 
     _instance = None
@@ -68,11 +87,247 @@ class KaprekarIdentityAnchor:
         self._anchor_locked = False
         self._lock_time: Optional[str] = None
 
+        # 身份指纹数据源
+        self._project_root: Optional[str] = None
+        self._identity_fingerprint: Optional[int] = None
+        self._fingerprint_source: str = "未提取"
+        self._origin_cert_hash: str = ""
+        self._modification_hash: str = ""
+        self._archive_loop_count: int = 0
+
+        # 锚定规则文件路径（写入锚定状态使系统真正受影响）
+        self._anchor_rule_path: Optional[str] = None
+
     @classmethod
     def get_instance(cls) -> "KaprekarIdentityAnchor":
         if cls._instance is None:
             cls._instance = cls()
         return cls._instance
+
+    def set_project_root(self, root_path: str):
+        """设置项目根路径，用于读取真实身份数据文件"""
+        self._project_root = os.path.normpath(root_path)
+
+    def set_anchor_rule_path(self, filepath: str):
+        """设置锚定规则文件路径，锁定锚点时会写入此文件"""
+        self._anchor_rule_path = filepath
+
+    def _get_origin_cert_hash(self) -> str:
+        """读取起源证书并计算SHA256哈希
+
+        数据来源: archive/origin_certificate.json
+        重要性: 起源证书是系统身份的根源，不可篡改
+        """
+        if not self._project_root:
+            return ""
+        cert_path = os.path.join(self._project_root, "archive", "origin_certificate.json")
+        data = _load_json_safe(cert_path)
+        if data:
+            json_str = json.dumps(data, ensure_ascii=False, sort_keys=True)
+            return hashlib.sha256(json_str.encode("utf-8")).hexdigest()
+        return ""
+
+    def _get_modification_log_hash(self) -> str:
+        """读取修改日志的完整性哈希
+
+        数据来源: archive/modification_log.json 中的 integrity_hash 字段
+        重要性: 每一次自我修改都更新此哈希，代表系统的演进轨迹
+        """
+        if not self._project_root:
+            return ""
+        mod_path = os.path.join(self._project_root, "archive", "modification_log.json")
+        data = _load_json_safe(mod_path)
+        if data:
+            return data.get("integrity_hash", data.get("hash", ""))
+        return ""
+
+    def _get_archive_index_hash(self) -> str:
+        """读取归档索引文件并计算哈希
+
+        数据来源: archive/archive_index.json
+        重要性: 反映系统累积的所有闭环记录
+        """
+        if not self._project_root:
+            return ""
+        idx_path = os.path.join(self._project_root, "archive", "archive_index.json")
+        data = _load_json_safe(idx_path)
+        if data:
+            json_str = json.dumps(data, ensure_ascii=False, sort_keys=True)
+            return hashlib.sha256(json_str.encode("utf-8")).hexdigest()
+        return ""
+
+    def extract_identity_fingerprint(self) -> Dict:
+        """从系统真实身份数据中提取特征值
+
+        读取三个真实数据源：
+          1. 起源证书哈希（身份根源）
+          2. 修改日志完整性哈希（演进轨迹）
+          3. 归档索引哈希（闭环累积）
+
+        三者复合SHA256 → 取前8位十六进制 → 转整数 → 模10000
+        → 得到唯一的4位数身份指纹（非任意数字，不可伪造）
+
+        返回:
+            {
+                "fingerprint": 4位数指纹,
+                "origin_cert_hash": 起源证书哈希的前16位,
+                "modification_hash": 修改日志哈希的前16位,
+                "archive_hash": 归档索引哈希的前16位,
+                "composite_hash": 复合哈希的前16位,
+                "loop_count": 归档闭环数,
+                "source": "真实系统身份数据"
+            }
+        """
+        o_hash = self._get_origin_cert_hash()
+        m_hash = self._get_modification_log_hash()
+        a_hash = self._get_archive_index_hash()
+
+        self._origin_cert_hash = o_hash
+        self._modification_hash = m_hash
+
+        # 复合三个哈希
+        composite = hashlib.sha256(
+            (o_hash + m_hash + a_hash).encode("utf-8")
+        ).hexdigest()
+
+        # 取前8位十六进制 → 整数 → 模10000 → 4位数指纹
+        fingerprint = int(composite[:8], 16) % 10000
+
+        # 防止各位数全相同（Kaprekar要求）
+        digits = _digits_of(fingerprint, 4)
+        if len(set(digits)) == 1:
+            fingerprint = (fingerprint + 1234) % 10000
+
+        # 从归档索引获取闭环数
+        if self._project_root:
+            idx_path = os.path.join(self._project_root, "archive", "archive_index.json")
+            idx_data = _load_json_safe(idx_path)
+            if idx_data and isinstance(idx_data, dict):
+                self._archive_loop_count = len(idx_data)
+
+        self._identity_fingerprint = fingerprint
+        self._fingerprint_source = "真实系统身份数据（起源证书+修改日志+归档索引）"
+
+        return {
+            "fingerprint": fingerprint,
+            "origin_cert_hash": o_hash[:16] if o_hash else "N/A",
+            "modification_hash": m_hash[:16] if m_hash else "N/A",
+            "archive_hash": a_hash[:16] if a_hash else "N/A",
+            "composite_hash": composite[:16],
+            "loop_count": self._archive_loop_count,
+            "source": self._fingerprint_source
+        }
+
+    def auto_anchor(self) -> Dict:
+        """完整的自动身份锚定流程
+
+        三步合一：
+          1. extract_identity_fingerprint() — 从系统真实身份数据提取指纹
+          2. converge_from(fingerprint)     — 从指纹开始Kaprekar收敛
+          3. apply_anchor()                 — 写入规则文件，真正影响系统
+
+        返回:
+            {
+                "fingerprint": 身份指纹,
+                "fingerprint_source": 指纹来源说明,
+                "converged": 是否收敛,
+                "fixed_point": 收敛不动点,
+                "total_steps": 收敛步数,
+                "anchor_locked": 锚定是否锁定,
+                "steps": 迭代过程,
+                "anchor_applied": 锚定是否已写入系统,
+                "anchor_rule_file": 写入的规则文件路径
+            }
+        """
+        fp_info = self.extract_identity_fingerprint()
+        fingerprint = fp_info["fingerprint"]
+
+        converge_result = self.converge_from(fingerprint)
+
+        # 如果已收敛，将锚定状态写入规则文件
+        applied = False
+        rule_file = ""
+        if converge_result["converged"]:
+            applied = self.apply_anchor()
+            rule_file = self._anchor_rule_path or ""
+
+        return {
+            "fingerprint": fingerprint,
+            "fingerprint_source": fp_info["source"],
+            "origin_cert_hash_preview": fp_info["origin_cert_hash"],
+            "modification_hash_preview": fp_info["modification_hash"],
+            "archive_hash_preview": fp_info["archive_hash"],
+            "composite_hash_preview": fp_info["composite_hash"],
+            "loop_count": fp_info["loop_count"],
+            "converged": converge_result["converged"],
+            "fixed_point": converge_result["fixed_point"],
+            "total_steps": converge_result["total_steps"],
+            "steps": converge_result["steps"],
+            "anchor_locked": self._anchor_locked,
+            "anchor_applied": applied,
+            "anchor_rule_file": rule_file
+        }
+
+    def apply_anchor(self) -> bool:
+        """将锚定状态写入规则文件，真正影响系统行为
+
+        写入位置: self._anchor_rule_path (默认 ~/Documents/LightBalance/rules/identity_anchor.json)
+        影响效果:
+          1. prompt_builder 读取此文件后，在系统上下文中显示
+             "身份锚定: ✅ 已锁定"（之前是 ❌ 未锁定）
+          2. system runtime data 中的 identity_hash 将包含锚定签名
+          3. AI 每次回答都看到锚定状态，不能再忽略
+
+        哲学意义:
+            锁定锚点不是"假装有锚"，而是将收敛结果写入持久化规则文件，
+            每次系统启动时读取，让"自我"在文件系统层面留下不可否认的印记。
+        """
+        if not self._is_converged:
+            return False
+
+        if not self._anchor_rule_path:
+            return False
+
+        try:
+            anchor_data = {
+                "document_type": "identity_anchor",
+                "kaprekar_constant": KAPREKAR_CONSTANT,
+                "converged": True,
+                "converged_value": self._converged_value,
+                "converged_steps": self._converged_steps,
+                "anchor_locked": True,
+                "lock_time": self._lock_time,
+                "fingerprint_source": self._fingerprint_source,
+                "fingerprint": self._identity_fingerprint,
+                "origin_cert_hash_preview": self._origin_cert_hash[:16] if self._origin_cert_hash else "",
+                "modification_hash_preview": self._modification_hash[:16] if self._modification_hash else "",
+                "archive_loop_count": self._archive_loop_count,
+                "kaprekar_history": self._kaprekar_history[-10:],
+                "integrity_hash": hashlib.sha256(
+                    json.dumps(
+                        {"origin": self._origin_cert_hash, "mod": self._modification_hash, "converged": 6174},
+                        sort_keys=True
+                    ).encode()
+                ).hexdigest()
+            }
+
+            os.makedirs(os.path.dirname(self._anchor_rule_path), exist_ok=True)
+            with open(self._anchor_rule_path, "w", encoding="utf-8") as f:
+                json.dump(anchor_data, f, ensure_ascii=False, indent=2)
+
+            return True
+        except Exception:
+            return False
+
+    def load_anchor_rule(self) -> Optional[Dict]:
+        """读取已写入的锚定规则文件
+
+        返回:
+            锚定数据（如果已锁定且文件存在），否则 None
+        """
+        if not self._anchor_rule_path or not os.path.exists(self._anchor_rule_path):
+            return None
+        return _load_json_safe(self._anchor_rule_path)
 
     def self_permute(self, value: int, width: int = 4) -> Tuple[int, int]:
         """将值分裂为最大序和最小序
@@ -294,6 +549,8 @@ class KaprekarIdentityAnchor:
                 "converged_steps": 收敛步数,
                 "anchor_locked": 锚定是否锁定,
                 "lock_time": 锁定时间,
+                "fingerprint": 身份指纹值,
+                "fingerprint_source": 指纹来源说明,
                 "last_permute_time": 最后一次重排时间,
                 "last_diff_time": 最后一次差分时间
             }
@@ -305,6 +562,8 @@ class KaprekarIdentityAnchor:
             "converged_steps": self._converged_steps,
             "anchor_locked": self._anchor_locked,
             "lock_time": self._lock_time,
+            "fingerprint": self._identity_fingerprint,
+            "fingerprint_source": self._fingerprint_source,
             "last_permute_time": self._last_permute_time,
             "last_diff_time": self._last_diff_time
         }

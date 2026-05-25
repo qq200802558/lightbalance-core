@@ -24,6 +24,7 @@ from .rule_manager import RuleManager, get_rule_manager
 from .automation_manager import AutomationManager
 from .prompt_builder import PromptBuilder, SystemRuntimeData
 from .monitor import get_monitor, LogEvent
+from .kaprekar_anchor import KaprekarIdentityAnchor
 
 
 class TagEngine:
@@ -224,6 +225,40 @@ class FiveElementsCoordinator:
         # 初始化自动化管理器（按需触发，非定时）
         self._automation_manager = None
 
+    def _initialize_kaprekar_anchor(self):
+        """初始化卡普雷卡尔身份锚定引擎
+
+        启动时自动执行：
+          1. 设置项目根路径（读取起源证书、修改日志、归档索引）
+          2. 设置锚定规则文件路径（写入后会真正影响系统行为）
+          3. 自动提取身份指纹 → Kaprekar收敛 → 锁定锚点
+
+        数据来源（非任意数字）：
+          - archive/origin_certificate.json  → 起源证书哈希
+          - archive/modification_log.json   → 修改日志完整性哈希
+          - archive/archive_index.json      → 归档索引哈希
+          → 三者复合SHA256 → 4位数身份指纹
+        """
+        try:
+            import os
+            root_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+            rules_dir = os.path.join(os.path.expanduser("~"), "Documents", "LightBalance", "rules")
+
+            anchor = KaprekarIdentityAnchor.get_instance()
+            anchor.set_project_root(root_dir)
+            anchor.set_anchor_rule_path(os.path.join(rules_dir, "identity_anchor.json"))
+
+            result = anchor.auto_anchor()
+
+            print(f"\n[INFO] 卡普雷卡尔身份锚定:")
+            print(f"  身份指纹: {result['fingerprint']}（来源: {result['fingerprint_source']}）")
+            print(f"  收敛: {'✅' if result['converged'] else '❌'} → {result['fixed_point']}")
+            print(f"  收敛步数: {result['total_steps']}")
+            print(f"  锚定锁定: {'✅ 已锁定' if result['anchor_locked'] else '❌ 未锁定'}")
+            print(f"  规则文件: {'✅ 已写入' if result['anchor_applied'] else '❌ 未写入'}")
+        except Exception as e:
+            print(f"\n[INFO] 卡普雷卡尔身份锚定初始化跳过: {e}")
+
     def _initialize_automation(self):
         """初始化自动化管理器 - 按需触发，非定时"""
         if self._automation_manager is None:
@@ -237,6 +272,7 @@ class FiveElementsCoordinator:
         for line in report.split("\n"):
             print(line)
         self._generate_self_reflection_report()
+        self._initialize_kaprekar_anchor()
         print("\n[OK] 启动自检完成")
 
     def run_self_check(self) -> str:
