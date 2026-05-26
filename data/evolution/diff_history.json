@@ -1,1 +1,78 @@
-[]
+[
+  {
+    "loop_id": "test_001",
+    "timestamp": "2026-05-26T10:30:19.682970",
+    "signals": [
+      {
+        "dimension": "output_quality",
+        "magnitude": 0.0,
+        "threshold": 0.2,
+        "evidence": "样本不足 (0/10)",
+        "triggered": false,
+        "timestamp": "2026-05-26T10:30:19.682202"
+      },
+      {
+        "dimension": "exec_performance",
+        "magnitude": 0.0,
+        "threshold": 300,
+        "evidence": "样本不足 (0/5)",
+        "triggered": false,
+        "timestamp": "2026-05-26T10:30:19.682236"
+      },
+      {
+        "dimension": "rule_conflict",
+        "magnitude": 0.0,
+        "threshold": 0.0,
+        "evidence": "检测到 0 条规则冲突，最近: ",
+        "triggered": false,
+        "timestamp": "2026-05-26T10:30:19.682264"
+      },
+      {
+        "dimension": "user_interaction",
+        "magnitude": 0.0,
+        "threshold": 3.0,
+        "evidence": "样本不足 (0/5)",
+        "triggered": false,
+        "timestamp": "2026-05-26T10:30:19.682287"
+      }
+    ]
+  },
+  {
+    "loop_id": "test_001",
+    "timestamp": "2026-05-26T10:30:32.763290",
+    "signals": [
+      {
+        "dimension": "output_quality",
+        "magnitude": 0.0,
+        "threshold": 0.2,
+        "evidence": "样本不足 (0/10)",
+        "triggered": false,
+        "timestamp": "2026-05-26T10:30:32.762775"
+      },
+      {
+        "dimension": "exec_performance",
+        "magnitude": 0.0,
+        "threshold": 300,
+        "evidence": "样本不足 (0/5)",
+        "triggered": false,
+        "timestamp": "2026-05-26T10:30:32.762795"
+      },
+      {
+        "dimension": "rule_conflict",
+        "magnitude": 0.0,
+        "threshold": 0.0,
+        "evidence": "检测到 0 条规则冲突，最近: ",
+        "triggered": false,
+        "timestamp": "2026-05-26T10:30:32.762805"
+      },
+      {
+        "dimension": "user_interaction",
+        "magnitude": 0.0,
+        "threshold": 3.0,
+        "evidence": "样本不足 (0/5)",
+        "triggered": false,
+        "timestamp": "2026-05-26T10:30:32.762812"
+      }
+    ]
+  }
+]

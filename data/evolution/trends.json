@@ -1,1 +1,58 @@
-{}
+{
+  "output_quality": {
+    "magnitudes": [
+      {
+        "value": 0.0,
+        "timestamp": "2026-05-26T10:30:19.682202"
+      },
+      {
+        "value": 0.0,
+        "timestamp": "2026-05-26T10:30:32.762775"
+      }
+    ],
+    "trigger_count": 0,
+    "last_trigger": null
+  },
+  "exec_performance": {
+    "magnitudes": [
+      {
+        "value": 0.0,
+        "timestamp": "2026-05-26T10:30:19.682236"
+      },
+      {
+        "value": 0.0,
+        "timestamp": "2026-05-26T10:30:32.762795"
+      }
+    ],
+    "trigger_count": 0,
+    "last_trigger": null
+  },
+  "rule_conflict": {
+    "magnitudes": [
+      {
+        "value": 0.0,
+        "timestamp": "2026-05-26T10:30:19.682264"
+      },
+      {
+        "value": 0.0,
+        "timestamp": "2026-05-26T10:30:32.762805"
+      }
+    ],
+    "trigger_count": 0,
+    "last_trigger": null
+  },
+  "user_interaction": {
+    "magnitudes": [
+      {
+        "value": 0.0,
+        "timestamp": "2026-05-26T10:30:19.682287"
+      },
+      {
+        "value": 0.0,
+        "timestamp": "2026-05-26T10:30:32.762812"
+      }
+    ],
+    "trigger_count": 0,
+    "last_trigger": null
+  }
+}
