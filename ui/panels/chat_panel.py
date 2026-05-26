@@ -7,10 +7,14 @@ from datetime import datetime
 
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QTextEdit, QPushButton,
-    QFrame, QLabel, QApplication,
+    QFrame, QLabel, QApplication, QCheckBox,
 )
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QFont, QTextCursor
+
+from core.pinyin.engine import PinyinEngine
+from ui.widgets.pinyin_bar import PinyinCandidateBar
+from ui.widgets.no_ime_edit import NoIMETextEdit
 
 
 def html_escape(text: str) -> str:
@@ -67,6 +71,7 @@ class ChatPanel(QWidget):
         self._on_stop_callback = None
         self.user_display_name = "掌门真人"
         self.assistant_display_name = "衡天"
+        self._pinyin_engine = PinyinEngine()
         self._setup_ui()
 
     def set_display_names(self, user_name: str, assistant_name: str):
@@ -130,10 +135,11 @@ class ChatPanel(QWidget):
         input_row = QHBoxLayout()
         input_row.setSpacing(8)
 
-        self.input_box = QTextEdit()
+        self.input_box = NoIMETextEdit()
         self.input_box.setMaximumHeight(72)
         self.input_box.setFont(QFont("Microsoft YaHei", 10))
-        self.input_box.setPlaceholderText("输入需求… (Enter 发送 · Shift+Enter 换行)")
+        self.input_box.setPlaceholderText("输入需求… (Enter 发送 · Shift+Enter 换行 · 直接打拼音选字)")
+        self.input_box.setAttribute(Qt.WA_InputMethodEnabled, False)
         self.input_box.setStyleSheet("""
             QTextEdit {
                 background-color: #313244;
@@ -178,6 +184,11 @@ class ChatPanel(QWidget):
 
         cl.addLayout(input_row)
 
+        # 拼音候选栏（直接显示在输入框下方，不弹出）
+        self._pinyin_bar = PinyinCandidateBar()
+        self._pinyin_bar.candidate_selected.connect(self._on_pinyin_candidate)
+        cl.addWidget(self._pinyin_bar)
+
         # 底部工具栏
         toolbar_row = QHBoxLayout()
         toolbar_row.setSpacing(6)
@@ -196,6 +207,21 @@ class ChatPanel(QWidget):
         toolbar_row.addWidget(self.clear_btn)
 
         toolbar_row.addStretch()
+
+        # 拼音输入状态指示
+        self._pinyin_checkbox = QCheckBox("🔤 拼音")
+        self._pinyin_checkbox.setChecked(True)
+        self._pinyin_checkbox.setToolTip("启用内置拼音输入法\n打字母直接出候选字，不用系统输入法")
+        self._pinyin_checkbox.setStyleSheet("""
+            QCheckBox {
+                color: #585b70; font-size: 11px; spacing: 2px; padding: 4px 4px;
+            }
+            QCheckBox::indicator { width: 14px; height: 14px; }
+            QCheckBox:checked { color: #89b4fa; font-weight: bold; }
+        """)
+        self._pinyin_checkbox.setFont(QFont("Microsoft YaHei", 9))
+        self._pinyin_checkbox.toggled.connect(self._on_pinyin_toggled)
+        toolbar_row.addWidget(self._pinyin_checkbox)
 
         cl.addLayout(toolbar_row)
         parent_layout.addWidget(container)
@@ -428,10 +454,110 @@ class ChatPanel(QWidget):
             and event.type() == QEvent.KeyPress
         ):
             ke = QKeyEvent(event)
+            key = ke.key()
+            text = ke.text()
+            modifiers = ke.modifiers()
+
+            # 拼音候选激活时的快捷键处理
+            if self._pinyin_checkbox.isChecked() and self._pinyin_bar.isVisible():
+                if Qt.Key_1 <= key <= Qt.Key_6:
+                    idx = key - Qt.Key_1
+                    self._select_pinyin_candidate(idx)
+                    return True
+                if key in (Qt.Key_Space, Qt.Key_Return, Qt.Key_Enter):
+                    if self._pinyin_bar.isVisible():
+                        self._select_pinyin_candidate(0)
+                        return True
+                if key == Qt.Key_Escape:
+                    self._pinyin_bar.clear()
+                    self._pinyin_engine.state.reset()
+                    return True
+
+            # Enter 发送（无 Shift）
             if (
-                ke.key() in (Qt.Key_Return, Qt.Key_Enter)
-                and not (ke.modifiers() & Qt.ShiftModifier)
+                key in (Qt.Key_Return, Qt.Key_Enter)
+                and not (modifiers & Qt.ShiftModifier)
             ):
                 self._on_send()
                 return True
+
+            # 拼音输入：仅 ASCII 字母键触发更新（排除中文等非拼音字符）
+            if self._pinyin_checkbox.isChecked() and text and len(text) == 1 and ('a' <= text <= 'z' or 'A' <= text <= 'Z'):
+                QTimer.singleShot(0, self._update_pinyin_state)
+                return super().eventFilter(obj, event)
+
+            # Backspace 也要更新拼音状态
+            if key == Qt.Key_Backspace:
+                QTimer.singleShot(0, self._update_pinyin_state)
+                return super().eventFilter(obj, event)
+
         return super().eventFilter(obj, event)
+
+    def _on_pinyin_toggled(self, checked: bool):
+        if checked:
+            self.input_box.set_ime_blocked(True)
+            self._pinyin_checkbox.setStyleSheet("""
+                QCheckBox { color: #585b70; font-size: 11px; spacing: 2px; padding: 4px 4px; }
+                QCheckBox::indicator { width: 14px; height: 14px; }
+                QCheckBox:checked { color: #89b4fa; font-weight: bold; }
+            """)
+        else:
+            self.input_box.set_ime_blocked(False)
+            self._pinyin_bar.clear()
+            self._pinyin_engine.state.reset()
+            self._pinyin_checkbox.setStyleSheet("""
+                QCheckBox { color: #6c7086; font-size: 11px; spacing: 2px; padding: 4px 4px; }
+                QCheckBox::indicator { width: 14px; height: 14px; }
+            """)
+
+    def _update_pinyin_state(self):
+        if not self._pinyin_checkbox.isChecked():
+            return
+        text = self.input_box.toPlainText()
+        cursor = self.input_box.textCursor()
+        cursor_pos = cursor.position()
+        self._pinyin_engine.process_text_change(text, cursor_pos)
+        if self._pinyin_engine.has_candidates():
+            candidates = self._pinyin_engine.get_display_candidates()
+            self._pinyin_bar.set_candidates(candidates)
+            self._pinyin_bar.set_pinyin_text(self._pinyin_engine.state.pinyin_buffer)
+            self._pinyin_checkbox.setStyleSheet("""
+                QCheckBox { color: #89b4fa; font-size: 11px; spacing: 2px; padding: 4px 4px; font-weight: bold; }
+                QCheckBox::indicator { width: 14px; height: 14px; }
+                QCheckBox:checked { color: #89b4fa; font-weight: bold; }
+            """)
+        else:
+            self._pinyin_bar.clear()
+            self._pinyin_checkbox.setStyleSheet("""
+                QCheckBox { color: #585b70; font-size: 11px; spacing: 2px; padding: 4px 4px; }
+                QCheckBox::indicator { width: 14px; height: 14px; }
+                QCheckBox:checked { color: #89b4fa; font-weight: bold; }
+            """)
+
+    def _select_pinyin_candidate(self, index: int):
+        char, pinyin, start, end = self._pinyin_engine.select_candidate(index)
+        if not char:
+            return
+        if start < 0 or end <= start:
+            self._pinyin_engine.state.reset()
+            self._pinyin_bar.clear()
+            return
+        cursor = self.input_box.textCursor()
+        cursor.setPosition(start)
+        cursor.setPosition(end, QTextCursor.KeepAnchor)
+        cursor.insertText(char)
+        self._pinyin_engine.state.reset()
+        self._pinyin_bar.clear()
+
+    def _on_pinyin_candidate(self, char: str):
+        cursor = self.input_box.textCursor()
+        state = self._pinyin_engine.state
+        if state.pinyin_start < 0 or state.pinyin_end <= state.pinyin_start:
+            self._pinyin_engine.state.reset()
+            self._pinyin_bar.clear()
+            return
+        cursor.setPosition(state.pinyin_start)
+        cursor.setPosition(state.pinyin_end, QTextCursor.KeepAnchor)
+        cursor.insertText(char)
+        self._pinyin_engine.state.reset()
+        self._pinyin_bar.clear()

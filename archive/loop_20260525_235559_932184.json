@@ -1,0 +1,39 @@
+{
+  "loop_id": "20260525_235559_932184",
+  "started_at": "2026-05-25T23:55:59.932246",
+  "ended_at": "2026-05-25T23:56:23.654438",
+  "input_sources": [
+    "user_text"
+  ],
+  "input_contents": [
+    "就是让大模型返回文章的同时把文章内部的因果关系图带回来，但是最小因果关系图，不能扩散，扩散就没完没了，然后本地按某种方式保存，下次好查"
+  ],
+  "tasks_generated": 1,
+  "tasks_completed": 1,
+  "tasks_failed": 0,
+  "tools_used": [],
+  "tool_results": [],
+  "outputs": [
+    "你的方向非常清晰：让大模型在返回文章内容的同时，**附带一个经过裁剪的、最小化的因果关系图**，然后本地持久化，供后续查询。这恰好与我们当前系统的**归档层+记忆回流**形成完美配合。我来给出一个具体可行的落地方案，并规避“因果扩散”的陷阱。\n\n---\n\n## 1. 什么是“最小因果关系图”？\n\n定义：对于一篇给定的文章，只提取**显式通过因果连接词（因为、所以、导致、由于、从而、引起等）表达的、可直接在文本中找到依据的因果关系**。  \n- 不进行反事实推理（“如果…就…”）  \n- 不进行因果链深度延伸（超过一个跳转的间接因果不算）  \n- 不引入常识知识库补全（仅依赖于文章自身陈述）  \n\n示例文本：  \n> “因为气温骤降，水管破裂，导致房间进水。”\n\n**最小因果图**（可表示为三元组或图结构）：\n```json\n{\n  \"causes\": [\n    [\"气温骤降\", \"导致\", \"水管破裂\"],\n    [\"水管破裂\", \"导致\", \"房间进水\"]\n  ]\n}\n```\n不包含：“气温骤降导致房间进水”（跳级因果，除非文本明确写了）。这就是“最小”的含义——只保留文本中有明确因果连接词的直接因果关系链，每个链长度≤2。\n\n---\n\n## 2. 如何在返回文章时带回因果图？\n\n推荐使用**结构化的Prompt模板**，让大模型同时输出文章正文和结构化的因果图。例如：\n\n```\n请阅读以下文章，然后：\n1. 输出原文（保留格式）。\n2. 从原文中提取所有最小因果关系（直接因果连接词连接的两个事件或实体）。\n   注意：只提取文本中明确说出的因果关系，不要推理，不要补充常识，不要连接超过一个因果步骤。\n   返回格式为JSON数组：[[\"因\", \"关系词\", \"果\"], ...]\n   如果没有发现任何因果关系，返回空数组。\n```\n\n示例输出：\n```json\n{\n  \"original_text\": \"因为气温骤降，水管破裂，导致房间进水。\",\n  \"causal_minimal\": [\n    [\"气温骤降\", \"导致\", \"水管破裂\"],\n    [\"水管破裂\", \"导致\", \"房间进水\"]\n  ]\n}\n```\n\n这样就做到了“文章+因果图”一次返回，且因果图严格受控。\n\n---\n\n## 3. 本地存储：按文章+时间索引，低冗余引用\n\n建议使用**关系型表结构**（或图数据库轻量版）存储，避免全量扩散。我们可以复用当前系统的**归档层**结构：\n\n### 表设计（以SQLite为例）：\n\n```sql\n-- 文章归档表（原有）\nCREATE TABLE archive (\n    id INTEGER PRIMARY KEY AUTOINCREMENT,\n    text TEXT,\n    timestamp TEXT,\n    source_url TEXT\n);\n\n-- 因果图节点表（去重实体）\nCREATE TABLE causal_node (\n    id INTEGER PRIMARY KEY AUTOINCREMENT,\n    node TEXT UNIQUE,         -- 实体/事件名称\n    first_seen TEXT           -- 首次出现的时间戳\n);\n\n-- 因果边表（去重关系）\nCREATE TABLE causal_edge (\n    id INTEGER PRIMARY KEY AUTOINCREMENT,\n    source_id INTEGER REFERENCES causal_node(id),\n    relation TEXT,            -- 关系词，如\"导致\"\"引起\"\n    target_id INTEGER REFERENCES causal_node(id),\n    archive_ids TEXT,         -- 出现该因果的文章ID列表（逗号分隔或JSON）\n    UNIQUE(source_id, relation, target_id)\n);\n```\n\n这样存储的优点是：\n- **节点去重**：同一实体在不同文章中出现只存一份。\n- **边去重并记录来源**：同一因果关系多次出现可追溯。\n- **避免扩散**：只保存直接因果，不生成推理边，不自动连接跨跳关系。\n\n查询时，输入关键词，即可返回所有直接因果邻居（一度因果）。\n\n---\n\n## 4. 如何避免“因果扩散没完没了”？\n\n扩散有两种情形：\n1. **推理扩散**：从“A导致B”自动推理出“A可能导致C” → 必须禁止。\n2. **跳链扩散**：从“A→B→C”允许用户查询“A导致C” → 除非用户明确要求查询整个路径，否则默认只返回直接边。\n\n在我们的设计中：\n- **存储时**：只存直接因果（文本中明确写出的）。\n- **查询时**：默认只返回`depth=1`的直接因果图。用户可以请求`depth=2`，但这是按需展开，且后端需要显式限制最大深度（如3层），防止自动递归。\n\n在`causal_edge`中增加字段`max_depth`（如果从文本中提取时能够识别出链式结构，可以标记该边的链继承深度，但保持简单，默认全部depth=1）。\n\n---\n\n## 5. 与当前系统的融合使用\n\n在你的系统逻辑中，可以在每次文章归档（`archive_layer.archive()`）之后，自动执行：\n\n```python\ndef extract_and_store_causality(article_text, archive_id):\n    # 1. 调用大模型API，获取返回的causal_minimal\n    response = model_query(prompt_template + article_text)\n    minimal_causals = response.get(\"causal_minimal\", [])\n    \n    # 2. 存储到本地因果图数据库\n    store_causal_triples(minimal_causals, archive_id)\n```\n\n这样，归档层不仅记录了文本，还自动构建了本地因果记忆。未来用户查询时，可以：\n\n```\n用户输入：“气温骤降 导致什么？”\n本地查询因果图 → 返回：“水管破裂”（直接结果）\n“房间进水”（通过边连接也可返回，但需说明一步或两步距离）\n```\n\n如果本地没有结果，再回退到大模型查询（增加一层prompt：从文章集中提取），大模型返回后再存入本地。\n\n---\n\n## 6. 实施建议（最小可行版本）\n\n1. **Prompt优化**：测试后固定一个高精度模板，强调“只提取文本中明确写出的因果连接，不要补全推理”。\n2. **本地存储**：先用SQLite实现上述三张表，后续可迁移到Neo4j（但当前阶段SQLite足够）。\n3. **查询接口**：提供`query_cause(effect)`和`query_effect(cause)`函数，返回直接邻居。\n4. **防扩散硬限制**：在查询代码中硬编码`MAX_DEPTH=1`，仅当用户明确要求`depth=2`才允许跳转，且每跳一步都要检查是否超出阈值。\n\n---\n\n你需要的其实就是一个 **“因果提取器 + 本地因果字典”** 的闭环。我们完全可以在 `lightbalance-core` 中增加一个模块（如 `causal_extractor.py`），与大模型调用和归档层对接。\n\n需要我现在帮你实现一个最小可用的Prompt模板和本地存储代码框架吗？"
+  ],
+  "final_state": "completed",
+  "self_reflection": null,
+  "metadata": {
+    "human_tag": {
+      "scene": "悟道",
+      "subtype": "悟道杂谈",
+      "confidence": 0.6,
+      "trigger_words": [
+        "因果",
+        "查"
+      ]
+    },
+    "void_tag": {
+      "causal_type": "external_action",
+      "affects_identity": false,
+      "affects_self_modify": false,
+      "affects_memory_state": false,
+      "source_context": "就是让大模型返回文章的同时把文章内部的因果关系图带回来，但是最小因果关系图，不能扩散，扩散就没完没了"
+    }
+  }
+}

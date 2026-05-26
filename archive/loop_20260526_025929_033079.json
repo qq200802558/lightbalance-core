@@ -1,0 +1,36 @@
+{
+  "loop_id": "20260526_025929_033079",
+  "started_at": "2026-05-26T02:59:29.033123",
+  "ended_at": "2026-05-26T02:59:31.593515",
+  "input_sources": [
+    "user_text"
+  ],
+  "input_contents": [
+    "RIME（中州韵）开源仓库地址是什么"
+  ],
+  "tasks_generated": 1,
+  "tasks_completed": 1,
+  "tasks_failed": 0,
+  "tools_used": [],
+  "tool_results": [],
+  "outputs": [
+    "RIME（中州韵）的开源仓库位于 GitHub 组织 **[rime](https://github.com/rime)**，其核心引擎仓库为 **librime**：  \n👉 [https://github.com/rime/librime](https://github.com/rime/librime)  \n此外，各平台的前端实现（如 Weasel、Squirrel、iRime 等）也都在该组织下，可根据你的系统选择对应仓库。"
+  ],
+  "final_state": "completed",
+  "self_reflection": null,
+  "metadata": {
+    "human_tag": {
+      "scene": "实践",
+      "subtype": "实践杂项",
+      "confidence": 0.5,
+      "trigger_words": []
+    },
+    "void_tag": {
+      "causal_type": "external_action",
+      "affects_identity": false,
+      "affects_self_modify": false,
+      "affects_memory_state": false,
+      "source_context": "RIME（中州韵）开源仓库地址是什么"
+    }
+  }
+}

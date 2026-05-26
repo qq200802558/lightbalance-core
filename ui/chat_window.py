@@ -32,6 +32,9 @@ from core.five_elements import FiveElementsAgent
 from config import load_config
 from ui.panels.system_status_panel import SystemStatusPanel as LocalSystemStatusPanel
 from core.base_tools.time_sync import TimeSyncManager
+from core.pinyin.engine import PinyinEngine
+from ui.widgets.input_status_bar import InputStatusBar
+from ui.widgets.no_ime_edit import NoIMETextEdit
 
 CONVERSATIONS_DIR = os.path.join(ROOT_DIR, "conversations")
 AUTO_SAVE_FILE = os.path.join(CONVERSATIONS_DIR, "auto_save.json")
@@ -872,6 +875,8 @@ class ChatWindow(QMainWindow):
         self._dock_buttons = {}
         self._drag_data = None
 
+        self._pinyin_engine = PinyinEngine()
+
         self._dock_layout_timer = QTimer(self)
         self._dock_layout_timer.setSingleShot(True)
         self._dock_layout_timer.setInterval(800)
@@ -977,6 +982,7 @@ class ChatWindow(QMainWindow):
             ("llm",       "🔗 LLM通信"),
             ("prompt",    "📝 Prompt审查"),
             ("local",     "🖥️ 本地系统"),
+            ("pinyin",    "⌨️ 拼音输入"),
         ]
         for key, label in dock_configs:
             action = QAction(label, self)
@@ -1025,6 +1031,14 @@ class ChatWindow(QMainWindow):
         self._update_chat_style()
         chat_splitter.addWidget(self._chat_history)
 
+        # 输入区域容器（外层：输入框 + 拼音候选栏）
+        input_container = QFrame()
+        input_container.setStyleSheet("QFrame#inputContainer { border: none; background: transparent; }")
+        input_container.setObjectName("inputContainer")
+        input_outer_layout = QVBoxLayout(input_container)
+        input_outer_layout.setContentsMargins(0, 0, 0, 0)
+        input_outer_layout.setSpacing(4)
+
         input_frame = QFrame()
         input_frame.setStyleSheet("""
             QFrame {
@@ -1037,8 +1051,9 @@ class ChatWindow(QMainWindow):
         input_layout = QHBoxLayout(input_frame)
         input_layout.setContentsMargins(8, 8, 8, 8)
 
-        self._input_edit = QTextEdit()
-        self._input_edit.setPlaceholderText("输入消息...（支持多行文本，Ctrl+Enter 发送）")
+        self._input_edit = NoIMETextEdit()
+        self._input_edit.setAttribute(Qt.WA_InputMethodEnabled, False)
+        self._input_edit.setPlaceholderText("输入消息...（Ctrl+Enter 发送 · 直接打拼音选字）")
         self._input_edit.setMinimumHeight(36)
         self._input_edit.setMaximumHeight(200)
         self._input_edit.setMinimumWidth(200)
@@ -1061,6 +1076,11 @@ class ChatWindow(QMainWindow):
         input_layout.addWidget(self._input_edit)
         self._input_edit.textChanged.connect(self._adjust_input_height)
         self._adjust_input_height()
+        self._input_edit.installEventFilter(self)
+
+        # 右侧：发送按钮 + 拼音开关
+        right_layout = QVBoxLayout()
+        right_layout.setSpacing(4)
 
         send_btn = QPushButton("发送")
         send_btn.clicked.connect(self._send_message)
@@ -1082,9 +1102,13 @@ class ChatWindow(QMainWindow):
                 background-color: #0277bd;
             }
         """)
-        input_layout.addWidget(send_btn)
+        right_layout.addWidget(send_btn)
+        right_layout.addStretch()
+        input_layout.addLayout(right_layout)
 
-        chat_splitter.addWidget(input_frame)
+        input_outer_layout.addWidget(input_frame)
+
+        chat_splitter.addWidget(input_container)
         chat_splitter.setStretchFactor(0, 1)
         chat_splitter.setStretchFactor(1, 0)
 
@@ -1098,6 +1122,7 @@ class ChatWindow(QMainWindow):
             "llm":     {"accent": "#009688", "bg": "#e0f2f1", "border": "rgba(0,150,136,0.25)", "border_bottom": "rgba(0,150,136,0.38)", "label": "🔗 LLM通信"},
             "prompt":  {"accent": "#FF9800", "bg": "#fff3e0", "border": "rgba(255,152,0,0.25)", "border_bottom": "rgba(255,152,0,0.38)", "label": "📝 Prompt审查"},
             "local":   {"accent": "#4CAF50", "bg": "#e8f5e9", "border": "rgba(76,175,80,0.25)", "border_bottom": "rgba(76,175,80,0.38)", "label": "🖥️ 本地系统"},
+            "pinyin":  {"accent": "#03a9f4", "bg": "#e1f5fe", "border": "rgba(3,169,244,0.25)", "border_bottom": "rgba(3,169,244,0.38)", "label": "⌨️ 拼音输入"},
         }
 
         def make_dock(key, widget, area):
@@ -1154,6 +1179,15 @@ class ChatWindow(QMainWindow):
         self._local_system_panel.time_sync_requested.connect(self._on_time_sync_requested)
         self._local_dock = make_dock("local", self._local_system_panel, Qt.RightDockWidgetArea)
 
+        # ── 拼音输入面板（默认停靠底部） ──
+        self._input_status = InputStatusBar()
+        self._input_status.candidate_selected.connect(self._on_pinyin_candidate)
+        self._input_status.pinyin_toggled.connect(self._on_pinyin_toggled)
+        self._input_status.fuzzy_toggled.connect(self._on_fuzzy_toggled)
+        self._input_status.prev_page_requested.connect(self._pinyin_prev_page)
+        self._input_status.next_page_requested.connect(self._pinyin_next_page)
+        self._pinyin_dock = make_dock("pinyin", self._input_status, Qt.BottomDockWidgetArea)
+
         # ── 状态栏 ──
         self._status_bar = QStatusBar()
         self.setStatusBar(self._status_bar)
@@ -1169,6 +1203,7 @@ class ChatWindow(QMainWindow):
             "llm":     self._llm_dock,
             "prompt":  self._prompt_dock,
             "local":   self._local_dock,
+            "pinyin":  self._pinyin_dock,
         }
 
         for key, label in dock_configs:
@@ -1227,7 +1262,43 @@ class ChatWindow(QMainWindow):
                 btn.setChecked(visible)
 
     def eventFilter(self, obj, event):
-        """拦截工具栏面板按钮的鼠标事件，实现四向滑动放置"""
+        """拦截事件：拼音输入 + 工具栏面板滑动"""
+        # ── 输入框拼音事件 ──
+        if hasattr(self, '_input_edit') and obj is self._input_edit and event.type() == QEvent.KeyPress:
+            key = event.key()
+            text = event.text()
+            modifiers = event.modifiers()
+
+            if self._input_status.get_pinyin_checkbox().isChecked():
+                if self._pinyin_engine.has_candidates():
+                    if Qt.Key_1 <= key <= Qt.Key_9:
+                        idx = key - Qt.Key_1
+                        self._select_pinyin_candidate(idx)
+                        return True
+                    if key in (Qt.Key_Space, Qt.Key_Return, Qt.Key_Enter):
+                        if self._pinyin_engine.has_candidates():
+                            self._select_pinyin_candidate(0)
+                            return True
+                    if key == Qt.Key_Escape:
+                        self._pinyin_engine.state.reset()
+                        self._input_status.set_idle()
+                        return True
+                    if key in (Qt.Key_Minus, Qt.Key_Comma):
+                        self._pinyin_prev_page()
+                        return True
+                    if key in (Qt.Key_Equal, Qt.Key_Period):
+                        self._pinyin_next_page()
+                        return True
+
+                if text and len(text) == 1 and ('a' <= text <= 'z' or 'A' <= text <= 'Z'):
+                    QTimer.singleShot(0, self._update_pinyin_state)
+                    return super().eventFilter(obj, event)
+
+                if key == Qt.Key_Backspace:
+                    QTimer.singleShot(0, self._update_pinyin_state)
+                    return super().eventFilter(obj, event)
+
+        # ── 工具栏面板按钮滑动放置 ──
         if event.type() == QEvent.MouseButtonPress and event.button() == Qt.MouseButton.LeftButton:
             for key, btn in self._dock_buttons.items():
                 if obj is btn:
@@ -1300,6 +1371,7 @@ class ChatWindow(QMainWindow):
         else:
             self.resizeDocks([self._sys_dock, self._llm_dock, self._prompt_dock, self._local_dock], [300, 200, 200, 300], Qt.Vertical)
             self.resizeDocks([self._history_dock], [250], Qt.Horizontal)
+            self.resizeDocks([self._pinyin_dock], [60], Qt.Vertical)
         self._status_bar.showMessage("布局已恢复")
     
     def _update_chat_style(self):
@@ -1458,10 +1530,89 @@ class ChatWindow(QMainWindow):
         self._llm_sent_count += 1
         self._llm_sent_bytes += len(text.encode("utf-8"))
         self._llm_last_sent_preview = text[:80] + "..." if len(text) > 80 else text
+        self._input_status.start_flow("用户输入已接收")
         self._status_bar.showMessage("处理中...")
         self._pipeline.start_flow(text)
         self._chat_worker.set_input(text)
-    
+
+    # ── 拼音输入法 ───────────────────────────────────
+
+    def _on_pinyin_toggled(self, checked: bool):
+        if checked:
+            self._input_edit.set_ime_blocked(True)
+        else:
+            self._input_edit.set_ime_blocked(False)
+            self._pinyin_engine.state.reset()
+            self._input_status.set_idle()
+        self._input_status.get_fuzzy_checkbox().setVisible(checked)
+
+    def _on_fuzzy_toggled(self, checked: bool):
+        self._pinyin_engine.set_fuzzy_enabled(checked)
+        if self._pinyin_engine.has_candidates():
+            self._update_pinyin_state()
+
+    def _update_pinyin_state(self):
+        if not self._input_status.get_pinyin_checkbox().isChecked():
+            return
+        text = self._input_edit.toPlainText()
+        cursor = self._input_edit.textCursor()
+        cursor_pos = cursor.position()
+        self._pinyin_engine.process_text_change(text, cursor_pos)
+        if self._pinyin_engine.has_candidates():
+            candidates = self._pinyin_engine.get_display_candidates()
+            self._input_status.show_pinyin_candidates(candidates, self._pinyin_engine.state.pinyin_buffer)
+            page, total = self._pinyin_engine.page_info()
+            self._input_status.set_page_info(page, total)
+        else:
+            self._input_status.set_idle()
+
+    def _refresh_pinyin_display(self):
+        """翻页后刷新候选字显示"""
+        candidates = self._pinyin_engine.get_display_candidates()
+        self._input_status.show_pinyin_candidates(candidates, self._pinyin_engine.state.pinyin_buffer)
+        page, total = self._pinyin_engine.page_info()
+        self._input_status.set_page_info(page, total)
+
+    def _pinyin_prev_page(self):
+        self._pinyin_engine.prev_page()
+        self._refresh_pinyin_display()
+
+    def _pinyin_next_page(self):
+        self._pinyin_engine.next_page()
+        self._refresh_pinyin_display()
+
+    def _select_pinyin_candidate(self, index: int):
+        char, pinyin, start, end = self._pinyin_engine.select_candidate(index)
+        if not char:
+            return
+        if start < 0 or end <= start:
+            self._pinyin_engine.state.reset()
+            self._input_status.set_idle()
+            return
+        cursor = self._input_edit.textCursor()
+        cursor.setPosition(start)
+        cursor.setPosition(end, QTextCursor.KeepAnchor)
+        cursor.insertText(char)
+        self._pinyin_engine.state.reset()
+        self._input_status.set_idle()
+
+    def _on_pinyin_candidate(self, index_str: str):
+        index = int(index_str)
+        char, pinyin, start, end = self._pinyin_engine.select_candidate(index)
+        if not char:
+            self._input_status.set_idle()
+            return
+        if start < 0 or end <= start:
+            self._pinyin_engine.state.reset()
+            self._input_status.set_idle()
+            return
+        cursor = self._input_edit.textCursor()
+        cursor.setPosition(start)
+        cursor.setPosition(end, QTextCursor.KeepAnchor)
+        cursor.insertText(char)
+        self._pinyin_engine.state.reset()
+        self._input_status.set_idle()
+
     def _handle_command(self, text):
         """处理命令触发——完全放弃快速匹配，全部由大模型决定
         
@@ -1469,7 +1620,7 @@ class ChatWindow(QMainWindow):
         不再进行任何本地快速匹配判断。
         """
         return False
-    
+
     def _handle_auto_command(self, text):
         """处理自动化管理命令"""
         parts = text.strip().split()
@@ -1960,8 +2111,11 @@ class ChatWindow(QMainWindow):
         self._llm_last_received_preview = content[:80] + "..." if len(content) > 80 else content
         
         self._pipeline.set_stage(1, "语义解析与决策", f"任务类型: dialogue")
+        self._input_status.set_flow_step(1, "语义解析与决策")
         self._pipeline.set_stage(2, "调用推理引擎", f"模型: {provider}")
+        self._input_status.set_flow_step(2, "调用推理引擎")
         self._pipeline.set_stage(3, "生成回复", f"回复长度: {len(content)} 字符")
+        self._input_status.set_flow_step(3, "生成回复")
         
         self._status_bar.showMessage("就绪 · 后台归档中...")
     
@@ -1970,6 +2124,7 @@ class ChatWindow(QMainWindow):
         """闭环完成——归档层已就绪，收尾动画"""
         content = result.get("content", str(result))
         QTimer.singleShot(200, lambda: self._pipeline.complete_flow(content))
+        self._input_status.complete_flow()
         self._status_bar.showMessage("就绪")
     
     @Slot(list)

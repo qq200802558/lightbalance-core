@@ -1,0 +1,54 @@
+{
+  "timestamp": "2026-05-26T09:44:26.703734",
+  "type": "startup_self_inspection",
+  "rules": {
+    "total": 1,
+    "names": [
+      "identity_anchor"
+    ],
+    "history_count": 0,
+    "operations_count": 0,
+    "last_modified": null
+  },
+  "operations": [],
+  "logs": {
+    "total_requests": 12,
+    "by_layer": {
+      "input": 12,
+      "center": 12,
+      "action": 10,
+      "output": 10,
+      "archive": 10
+    },
+    "by_type": {
+      "architecture_query": 2,
+      "general_dialogue": 10
+    },
+    "errors": 0
+  },
+  "archive": {
+    "total_loops": 564,
+    "completed": 562,
+    "interrupted": 0,
+    "most_used_tools": [
+      "get_system_status",
+      "get_existence",
+      "self_check",
+      "git_log",
+      "get_archive_stats",
+      "generate_summary",
+      "open_file",
+      "get_system_load"
+    ],
+    "recent_input_sample": "将发现的差分和意识到关系形成一个稍微完整的文章",
+    "first_loop_time": "2026-05-18T00:00:00",
+    "last_loop_time": "2026-05-26T08:20:30.161541",
+    "recent_loop_times": [
+      "2026-05-26T03:07:12.069879",
+      "2026-05-26T04:48:19.955919",
+      "2026-05-26T08:08:48.523838",
+      "2026-05-26T08:14:29.756511",
+      "2026-05-26T08:20:30.161541"
+    ]
+  }
+}
