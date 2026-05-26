@@ -74,27 +74,8 @@ def is_text_file(path: str) -> bool:
         return False
 
 
-# ===================================================================
-#  后台工作线程
-# ===================================================================
-
-class WorkerThread(QThread):
-    output = Signal(str)
-    finished_signal = Signal()
-
-    def __init__(self, agent, user_input):
-        super().__init__()
-        self.agent = agent
-        self.user_input = user_input
-
-    def run(self):
-        try:
-            for text_chunk in self.agent.chat_stream(self.user_input):
-                self.output.emit(text_chunk)
-        except Exception as e:
-            self.output.emit(f"\n\n❌ 错误: {e}")
-        finally:
-            self.finished_signal.emit()
+from ui.widgets.worker_thread import WorkerThread
+from ui.widgets.toast import show_toast
 
 
 # ===================================================================
@@ -341,37 +322,10 @@ class MainWindow(QMainWindow):
         self.status_text.setText("已停止")
         self.statusBar().showMessage("已停止")
 
-    # ── Toast 提示（自动消失，非对话框） ─────────────
-
-    def _show_toast(self, message: str, duration_ms: int = 2500):
-        """在窗口中央显示一个自动消失的提示标签"""
-        from PySide6.QtWidgets import QLabel
-
-        toast = QLabel(message, self.centralWidget())
-        toast.setAlignment(Qt.AlignCenter)
-        toast.setWordWrap(True)
-        toast.setStyleSheet(f"""
-            QLabel {{
-                background: #313244; color: #f38ba8;
-                border: 1px solid #f38ba8; border-radius: 8px;
-                padding: 10px 20px; font-size: 12px;
-            }}
-        """)
-        toast.adjustSize()
-        pw = self.centralWidget().width()
-        ph = self.centralWidget().height()
-        tw = min(toast.width() + 40, pw - 40)
-        th = min(toast.height() + 20, ph - 40)
-        toast.setFixedSize(tw, th)
-        toast.move((pw - tw) // 2, (ph - th) // 2 - 60)
-        toast.show()
-        toast.raise_()
-        QTimer.singleShot(duration_ms, toast.deleteLater)
-
     def _on_file_preview(self, path: str):
         """文件浏览器单击 → 在编辑器 Tab 中预览（替换上次预览）"""
         if not is_text_file(path):
-            self._show_toast(f"⚠️ {os.path.basename(path)}\n不支持的文件类型，无法预览")
+            show_toast(self.centralWidget(), f"⚠️ {os.path.basename(path)}\n不支持的文件类型，无法预览")
             return
         self.center_tabs.setCurrentIndex(1)  # 切换到编辑器 Tab
         self.editor.preview_file(path)
@@ -379,7 +333,7 @@ class MainWindow(QMainWindow):
     def _on_file_selected(self, path: str):
         """文件浏览器双击 → 在编辑器中打开新 Tab"""
         if not is_text_file(path):
-            self._show_toast(f"⚠️ {os.path.basename(path)}\n不支持的文件类型，无法打开")
+            show_toast(self.centralWidget(), f"⚠️ {os.path.basename(path)}\n不支持的文件类型，无法打开")
             return
         self.center_tabs.setCurrentIndex(1)  # 切换到编辑器 Tab
         self.editor.open_file(path)

@@ -213,4 +213,23 @@ def _build_enhanced_prompt(self) -> str:
         "WSL 中的项目可通过 SSH 或 run_wsl_command 操作，无需离开本机。"
     )
 
+    # ── 进化引擎 — 差分感知（所有模式可用） ──
+    try:
+        from core.evolution.diff_sensor import AggregatedDiffSensor
+        sensor = AggregatedDiffSensor()
+        summary = sensor.summary()
+        if summary:
+            prompt += f"\n\n{summary}"
+    except Exception:
+        pass
+
+    # ── A/B 双生模式 identity 注入 ──
+    try:
+        from shared.identity import InstanceIdentity
+        identity = InstanceIdentity.get()
+        if not identity.is_standalone:
+            prompt += f"\n\n{identity.get_peer_prompt()}"
+    except Exception:
+        pass
+
     return prompt

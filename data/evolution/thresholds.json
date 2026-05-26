@@ -1,0 +1,17 @@
+{
+  "output_quality": {
+    "score_drop_ratio": 0.20,
+    "min_samples": 10
+  },
+  "exec_performance": {
+    "slow_ms": 300,
+    "min_samples": 5
+  },
+  "rule_conflict": {
+    "enabled": true
+  },
+  "user_interaction": {
+    "shortening_rounds": 3,
+    "min_samples": 5
+  }
+}
