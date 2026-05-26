@@ -12,7 +12,7 @@ class NoIMETextEdit(QTextEdit):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self._ime_blocked = True
+        self._ime_blocked = False
 
     def set_ime_blocked(self, blocked: bool):
         self._ime_blocked = blocked

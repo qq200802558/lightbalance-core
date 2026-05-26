@@ -139,7 +139,6 @@ class ChatPanel(QWidget):
         self.input_box.setMaximumHeight(72)
         self.input_box.setFont(QFont("Microsoft YaHei", 10))
         self.input_box.setPlaceholderText("输入需求… (Enter 发送 · Shift+Enter 换行 · 直接打拼音选字)")
-        self.input_box.setAttribute(Qt.WA_InputMethodEnabled, False)
         self.input_box.setStyleSheet("""
             QTextEdit {
                 background-color: #313244;
@@ -153,34 +152,42 @@ class ChatPanel(QWidget):
         """)
         input_row.addWidget(self.input_box, 1)
 
+        # 按钮列：纵向居中，与输入框对齐
+        btn_col = QVBoxLayout()
+        btn_col.setContentsMargins(0, 0, 0, 0)
+        btn_col.setSpacing(4)
+
         self.send_btn = QPushButton("发送")
-        self.send_btn.setFixedSize(72, 40)
+        self.send_btn.setFixedSize(76, 36)
         self.send_btn.setStyleSheet("""
             QPushButton {
                 background-color: #89b4fa; color: #1e1e2e;
                 border: none; border-radius: 8px;
-                font-size: 14px; font-weight: bold;
+                font-size: 13px; font-weight: bold;
             }
             QPushButton:hover  { background-color: #74c7ec; }
             QPushButton:pressed { background-color: #89dceb; }
             QPushButton:disabled { background-color: #585b70; color: #6c7086; }
         """)
-        input_row.addWidget(self.send_btn)
+        btn_col.addWidget(self.send_btn)
 
-        self.stop_btn = QPushButton("⏹")
-        self.stop_btn.setFixedSize(44, 40)
+        self.stop_btn = QPushButton("停止")
+        self.stop_btn.setFixedSize(76, 36)
         self.stop_btn.setToolTip("停止生成")
         self.stop_btn.setEnabled(False)
         self.stop_btn.setStyleSheet("""
             QPushButton {
                 background-color: #f38ba8; color: #1e1e2e;
                 border: none; border-radius: 8px;
-                font-size: 16px; font-weight: bold;
+                font-size: 13px; font-weight: bold;
             }
             QPushButton:hover  { background-color: #eba0ac; }
             QPushButton:disabled { background-color: #585b70; color: #6c7086; }
         """)
-        input_row.addWidget(self.stop_btn)
+        btn_col.addWidget(self.stop_btn)
+
+        btn_col.addStretch()
+        input_row.addLayout(btn_col)
 
         cl.addLayout(input_row)
 
@@ -209,8 +216,8 @@ class ChatPanel(QWidget):
         toolbar_row.addStretch()
 
         # 拼音输入状态指示
-        self._pinyin_checkbox = QCheckBox("🔤 拼音")
-        self._pinyin_checkbox.setChecked(True)
+        self._pinyin_checkbox = QCheckBox("内置拼音")
+        self._pinyin_checkbox.setChecked(False)
         self._pinyin_checkbox.setToolTip("启用内置拼音输入法\n打字母直接出候选字，不用系统输入法")
         self._pinyin_checkbox.setStyleSheet("""
             QCheckBox {
