@@ -1,0 +1,56 @@
+{
+  "timestamp": "2026-05-26T12:13:58.463614",
+  "type": "startup_self_inspection",
+  "rules": {
+    "total": 1,
+    "names": [
+      "identity_anchor"
+    ],
+    "history_count": 0,
+    "operations_count": 0,
+    "last_modified": null
+  },
+  "operations": [],
+  "logs": {
+    "total_requests": 32,
+    "by_layer": {
+      "input": 32,
+      "center": 32,
+      "action": 31,
+      "output": 30,
+      "archive": 30
+    },
+    "by_type": {
+      "general_dialogue": 19,
+      "help_request": 2,
+      "modification_request": 2,
+      "architecture_query": 9
+    },
+    "errors": 0
+  },
+  "archive": {
+    "total_loops": 573,
+    "completed": 571,
+    "interrupted": 0,
+    "most_used_tools": [
+      "get_system_load",
+      "generate_summary",
+      "git_log",
+      "get_system_status",
+      "get_existence",
+      "self_check",
+      "get_archive_stats",
+      "open_file"
+    ],
+    "recent_input_sample": "toolName: view_folder\n            \nstatus: success\n          \nc:\\Users\\Administrator\\Desktop\\lightba",
+    "first_loop_time": "2026-05-18T00:00:00",
+    "last_loop_time": "2026-05-26T12:07:20.284799",
+    "recent_loop_times": [
+      "2026-05-26T11:49:38.401865",
+      "2026-05-26T11:51:07.098835",
+      "2026-05-26T11:53:37.420377",
+      "2026-05-26T11:56:36.905206",
+      "2026-05-26T12:07:20.284799"
+    ]
+  }
+}

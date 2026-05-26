@@ -1,6 +1,7 @@
 """本地记忆系统（去重 + 频率 + 环境感知）"""
 import os
 import json
+import re
 import platform
 import subprocess
 import sys
@@ -12,6 +13,12 @@ ENV_FILE = os.path.join(MEMORY_DIR, "environment.json")
 FREQUENCY_THRESHOLD = 10
 
 from .history import RECORDABLE_TOOLS
+
+SENSITIVE_PATTERNS = re.compile(r'sk-[a-zA-Z0-9]{20,}|ghp_[a-zA-Z0-9]{36}|github_pat_[a-zA-Z0-9]{22,}|gho_[a-zA-Z0-9]{36}')
+
+
+def _filter_sensitive(text: str) -> str:
+    return SENSITIVE_PATTERNS.sub('[REDACTED]', str(text))
 
 
 def load_command_memory() -> dict:
@@ -52,7 +59,7 @@ def update_command_memory(tool: str, arguments: dict, result: str, success: bool
     if key in memory:
         entry = memory[key]
         entry["last_seen"] = now
-        entry["recent_result"] = str(result)[:300]
+        entry["recent_result"] = _filter_sensitive(str(result))[:300]
         if entry["count"] < FREQUENCY_THRESHOLD:
             entry["count"] += 1
             if success:
@@ -66,7 +73,7 @@ def update_command_memory(tool: str, arguments: dict, result: str, success: bool
             "first_seen": now, "last_seen": now,
             "success_count": 1 if success else 0,
             "fail_count": 1 if not success else 0,
-            "recent_result": str(result)[:300],
+            "recent_result": _filter_sensitive(str(result))[:300],
         }
     save_command_memory(memory)
 

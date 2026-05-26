@@ -1,12 +1,19 @@
 """命令历史记录系统"""
 import os
 import json
+import re
 from datetime import datetime
 
 HISTORY_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "history")
 HISTORY_FILE = os.path.join(HISTORY_DIR, "commands.json")
 
-RECORDABLE_TOOLS = {"run_command", "run_python_code", "open_file", "read_file", "write_file", "list_directory", "screenshot", "save_template"}
+RECORDABLE_TOOLS = {"run_command", "run_python_code", "open_file", "write_file", "list_directory", "screenshot", "save_template"}
+
+SENSITIVE_PATTERNS = re.compile(r'sk-[a-zA-Z0-9]{20,}|ghp_[a-zA-Z0-9]{36}|github_pat_[a-zA-Z0-9]{22,}|gho_[a-zA-Z0-9]{36}')
+
+
+def _filter_sensitive(text: str) -> str:
+    return SENSITIVE_PATTERNS.sub('[REDACTED]', str(text))
 
 
 def load_history():
@@ -35,7 +42,7 @@ def record_execution(name: str, arguments: dict, result: str, success: bool = Tr
         "timestamp": datetime.now().isoformat(),
         "tool": name,
         "arguments": dict(arguments),
-        "result_preview": str(result)[:300],
+        "result_preview": _filter_sensitive(str(result))[:300],
         "success": success,
     }
     history.append(entry)

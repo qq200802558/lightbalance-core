@@ -76,8 +76,8 @@ class InputStatusBar(QFrame):
 
         self._layout.addStretch()
 
-        self._pinyin_checkbox = QCheckBox("🔤 拼音")
-        self._pinyin_checkbox.setChecked(True)
+        self._pinyin_checkbox = QCheckBox("内置拼音")
+        self._pinyin_checkbox.setChecked(False)
         self._pinyin_checkbox.setToolTip("启用内置拼音输入法")
         self._pinyin_checkbox.setStyleSheet("""
             QCheckBox { color: #888; font-size: 14px; spacing: 4px; }

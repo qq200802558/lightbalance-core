@@ -1,0 +1,62 @@
+{
+  "loop_id": "20260526_121358_457487",
+  "started_at": "2026-05-26T12:13:58.457528",
+  "ended_at": "2026-05-26T12:13:58.472985",
+  "input_sources": [
+    "user_text"
+  ],
+  "input_contents": [
+    "# 轻衡系统（LightBalance-Core）架构与运行指南\n\n---\n\n## 一、系统架构总览\n\n```\n┌──────────────────────────────────────────────────────────┐\n│                    light.pyw  (唯一入口)                    │\n│             双击运行 · .pyw 无控制台窗口                    │\n└────────────────────────┬─────────────────────────────────┘\n                         │\n┌────────────────────────▼─────────────────────────────────┐\n│              轻衡守护程序  guardian/                        │\n│  ┌─────────────┬──────────────┬──────────────────────┐   │\n│  │  tray.py     │ launcher.py  │ error_channel.py     │   │\n│  │ 托盘+悬浮球  │ 进程生命周期  │ 统一错误总线          │   │\n│  │ 右键菜单管理  │ 崩溃恢复     │ + 日志查看器          │   │\n│  │ 看门狗心跳   │             │ + 常见方案知识库      │   │\n│  └──────┬──────┴──────┬───────┴──────────┬───────────┘   │\n│         │             │                  │               │\n│     daemon.pyw    daemon.py          error_dialog.py     │\n│    双击进托盘      终端调试          启动期弹窗           │\n└──────────────────────────────────────────────────────────┘\n                         │\n            ┌────────────┼────────────┐\n            ▼            ▼            ▼\n      ┌─────────┐  ┌─────────┐  ┌──────────┐\n      │ gui_a   │  │ gui_b   │  │ vA / vB  │\n      │ A面经典 │  │ B面增强 │  │ 双实例   │\n      │ 三栏布局 │  │ 五元素  │  │ 自我进化 │\n      └─────────┘  └─────────┘  └──────────┘\n```\n\n### 三层架构\n\n| 层 | 内容 | 原则 |\n|----|------|------|\n| **Layer 1** 外部架构 | 守护程序 + 双界面 + A/B 双实例 | 可靠编排、崩溃恢复 |\n| **Layer 2** 进化引擎 | 差分感知 + 变异 + 审查 + 沙箱 | 自我改进、双生审查 |\n| **Layer 3** 安全围栏 | 7条不可变法则 + 6174 卡普雷卡尔锚定 | 永不 exec()、不改自己、回滚优先 |\n\n---\n\n## 二、目录结构\n\n```\nlightbalance-core/\n│\n├── light.pyw              ★ 唯一入口（双击启动）\n├── config.py              兼容转发 → app/config.py\n│\n├── guardian/              守护程序（稳定后永不修改）\n│   ├── tray.py            托盘核心（悬浮球 + 进程管理 + 心跳）\n│   ├── daemon.pyw         双击进托盘（无控制台）\n│   ├── daemon.py          终端调试入口\n│   ├── launcher.py        进程生命周期管理\n│   ├── error_channel.py   统一错误总线 + 日志查看器\n│   ├── error_dialog.py    启动期错误弹窗\n│   ├── resources/icon.py  圆形图标生成\n│   ├── state.json         运行状态持久化\n│   ├── config.json        守护配置\n│   └── guardian.log       运行日志\n│\n├── app/                   应用入口\n│   ├── gui_a.py           A 面 — 经典三栏布局（传统 Agent）\n│   ├── gui_b.py           B 面 — 增强版（五元素闭环）\n│   ├── cli.py             命令行入口\n│   ├── five_cli.py        五元素命令行\n│   ├── causal_agent.py    因果链 Agent\n│   └── config.py          主配置\n│\n├── core/                  核心模块\n│   ├── five_elements/     五元素闭环（神经架构核心）\n│   │   ├── coordinator.py    主协调器\n│   │   ├── input_layer.py    输入层\n│   │   ├── center_layer.py   中枢层\n│   │   ├── action_layer.py   执行层\n│   │   ├── output_layer.py   输出层\n│   │   ├── archive_layer.py  归档层\n│   │   ├── llm_router.py     LLM 路由\n│   │   └── kaprekar_anchor.py 身份锚定\n│   ├── evolution/         进化引擎\n│   │   ├── diff_sensor.py    差分感知器（4维度）\n│   │   ├── diff_history.py   差分历史 + 因果回溯\n│   │   ├── tools.py          进化工具集\n│   │   └── __main__.py       CLI: py -m core.evolution status\n│   ├── agent/              Agent 基础\n│   ├── base_tools/         基础工具集\n│   ├── state_bus/          状态总线（Flask :5173）\n│   └── llm.py              LLM 接口\n│\n├── shared/                共享模块\n│   ├── identity.py         A/B 双生身份\n│   ├── dialogue.py         TCP 对话通道\n│   ├── code_review.py      代码审查器\n│   ├── sandbox.py          沙箱自检\n│   ├── constants.py        7条不可变法则\n│   └── causal_engine.py    因果引擎\n│\n├── ui/                    界面组件\n│   ├── main_window.py      经典主窗口\n│   ├── chat_window.py      增强版聊天窗口\n│   ├── panels/             可插拔面板\n│   └── widgets/            可复用控件（WorkerThread、Toast 等）\n│\n└── config.py              兼容层（指向 app/config.py）\n```\n\n---\n\n## 三、启动方式\n\n### 日常使用（推荐）\n\n```bash\n# 唯一入口 —— 双击即可\nlight.pyw\n```\n\n效果：守护进托盘 → 自动启动 GUI B → 右下角悬浮球常亮\n\n### 命令行管理\n\n```bash\n# 查看所有运行的子进程\npy light.pyw\n\n# 终端调试守护（有控制台输出）\npy guardian/daemon.py\n\n# 直接启动某个界面（跳过守护）\npy -m app.gui_a        # A 面经典版\npy -m app.gui_b        # B 面增强版\npy -m app.cli          # 命令行模式\npy -m app.five_cli     # 五元素命令行\n\n# 进化引擎\npy -m core.evolution status    # 查看差分感知状态\npy -m core.evolution trends    # 查看趋势\npy -m core.evolution watch     # 实时监控\n```\n\n---\n\n## 四、守护程序功能\n\n### 托盘菜单\n\n| 菜单项 | 功能 |\n|--------|------|\n| 🟦 启动 GUI A（经典版） | 启动三栏布局主窗口 |\n| 🟩 启动 GUI B（增强版） | 启动五元素闭环窗口 |\n| 🔴 启动 vA / vB 实例 | 启动 A/B 自进化实例 |\n| 🔴 启动 A/B 双实例 | 同时启动两个实例，互相对话 |\n| ⏹ 停止所有 | 停止所有子进程 |\n| 📋 错误日志中心 | 打开统一错误查看器 |\n| 🚪 退出守护 | 退出整个守护程序 |\n\n### 桌面悬浮球（右下角）\n\n- **左键单击** → 展开浮动控制条（启动 A/B、停止、退出）\n- **右键** → 迷你菜单（错误日志中心、退出守护）\n- **拖拽** → 可移动位置\n- **滚轮** → 临时隐藏\n- **启动时闪烁** → 提醒用户点击\n\n### 颜色含义\n\n| 颜色 | 状态 |\n|------|------|\n| 🟢 绿色 | 运行中（2个及以上进程） |\n| 🟡 黄色 | 仅1个进程在运行 |\n| ⚪ 灰色 | 空闲（无进程运行） |\n| 🔴 红色 | 错误 / 崩溃 |\n\n---\n\n## 五、统一错误通道\n\n所有模块的异常都走同一通道：\n\n```\n任何子进程 stderr\n    ↓ 实时捕获\nErrorChannel.emit(source, level, message, detail)\n    ├── 写入 error_channel.jsonl（持久化）\n    ├── 内存缓冲区（最新200条）\n    ├── 自动匹配常见解决方案\n    └── 通知监听器\n        ↓\n托盘菜单 \"错误日志中心\" → 完整日志查看器\n```\n\n### 内置常见方案\n\n| 错误 | 自动提示 |\n|------|----------|\n| `ModuleNotFoundError: PySide6` | `pip install pyside6` |\n| `ModuleNotFoundError: openai` | `pip install openai` |\n| `Address already in use` | 杀占用进程 / 换端口 |\n| `Connection refused` | 先启动服务端 |\n| `Timeout/timed out` | 检查网络 |\n| `MemoryError` | 关窗口 / 重启 |\n| `SyntaxError` | 检查最近修改 |\n\n---\n\n## 六、A/B 双实例自进化\n\n```\n守护程序\n  ├── 启动 vA（端口 9001）\n  ├── 启动 vB（端口 9002）\n  │\n  ├── vA 修改 vB 的代码 → 重启 vB\n  ├── vB 修改 vA 的代码 → 重启 vA\n  │\n  ├── 对话通道（TCP JSON 行协议）\n  │   ├── proposal / objection / evidence / agreement\n  │   └── result / switch_req / heartbeat\n  │\n  └── 安全围栏\n      ├── 代码审查（幅度检查、核心契约、自我修改）\n      ├── 沙箱测试（语法、导入、回归）\n      └── 7条不可变法则\n```\n\n---\n\n## 七、核心原则\n\n| 原则 | 说明 |\n|------|------|\n| **形神分离** | 规则本体（rules/）与执行载体（运行时内核）分离 |\n| **五元素闭环** | 输入 → 中枢 → 执行 → 输出 → 归档，形成自指回路 |\n| **差分进化** | 4维度量化感知偏差 → 主动触发进化 |\n| **双生审查** | A 改 B、B 改 A，解决照镜子悖论 |\n| **守护兜底** | 守护程序是信任锚点，一旦稳定永不修改 |\n| **7条不可变法则** | 永不 exec()、不改自己、失败回滚等 |"
+  ],
+  "tasks_generated": 1,
+  "tasks_completed": 1,
+  "tasks_failed": 0,
+  "tools_used": [
+    "self_check"
+  ],
+  "tool_results": [
+    {
+      "tool": "self_check",
+      "result": "{'status': 'completed', 'message': \"【规则层】\\n  规则总数: 1\\n  历史版本数: 0\\n  操作日志数: 0\\n\\n【日志层】\\n  总请求数: 32\\n  各层级: {'input': 32, 'center': 32, 'action': 31, 'output': 30, 'archive': 30}\\n  错误数: 0\\n  首次运行: 2026-05-26T02:56:40.156533\\n  最后运行: 2026-05-26T12:13:58.458504\\n\\n【归档层】\\n  总闭环数: 573\\n  已完成: 571\\n  常用工具: get_system_load, generate_summary, git_log, get_system_status, get_existence, self_check, get_archive_stats, open_file\\n\\n【身份锚定层】\\n  状态: 获取失败 (cannot access local variable 'KaprekarIdentityAnchor' w",
+      "timestamp": "2026-05-26T12:13:58.467668"
+    }
+  ],
+  "outputs": [
+    {
+      "type": "json",
+      "content": {
+        "type": "tool_result",
+        "tool": "self_check",
+        "result": {
+          "status": "completed",
+          "message": "【规则层】\n  规则总数: 1\n  历史版本数: 0\n  操作日志数: 0\n\n【日志层】\n  总请求数: 32\n  各层级: {'input': 32, 'center': 32, 'action': 31, 'output': 30, 'archive': 30}\n  错误数: 0\n  首次运行: 2026-05-26T02:56:40.156533\n  最后运行: 2026-05-26T12:13:58.458504\n\n【归档层】\n  总闭环数: 573\n  已完成: 571\n  常用工具: get_system_load, generate_summary, git_log, get_system_status, get_existence, self_check, get_archive_stats, open_file\n\n【身份锚定层】\n  状态: 获取失败 (cannot access local variable 'KaprekarIdentityAnchor' where it is not associated with a value)\n\n✅ 自检完成，系统运行正常"
+        },
+        "execution_time": 0.008072
+      },
+      "rendered": "{'type': 'tool_result', 'tool': 'self_check', 'result': {'status': 'completed', 'message': \"【规则层】\\n  规则总数: 1\\n  历史版本数: 0\\n  操作日志数: 0\\n\\n【日志层】\\n  总请求数: 32\\n  各层级: {'input': 32, 'center': 32, 'action': 31, 'output': 30, 'archive': 30}\\n  错误数: 0\\n  首次运行: 2026-05-26T02:56:40.156533\\n  最后运行: 2026-05-26T12:13:58.458504\\n\\n【归档层】\\n  总闭环数: 573\\n  已完成: 571\\n  常用工具: get_system_load, generate_summary, git_log, get_system_status, get_existence, self_check, get_archive_stats, open_file\\n\\n【身份锚定层】\\n  状态: 获取失败 (cannot access local variable 'KaprekarIdentityAnchor' where it is not associated with a value)\\n\\n✅ 自检完成，系统运行正常\"}, 'execution_time': 0.008072}"
+    }
+  ],
+  "final_state": "completed",
+  "self_reflection": null,
+  "metadata": {
+    "human_tag": {
+      "scene": "实践",
+      "subtype": "代码实现",
+      "confidence": 0.64,
+      "trigger_words": [
+        "自我",
+        "形神",
+        "因果",
+        "道",
+        "规则"
+      ]
+    },
+    "void_tag": {
+      "causal_type": "rule_evolution",
+      "affects_identity": true,
+      "affects_self_modify": true,
+      "affects_memory_state": true,
+      "source_context": "# 轻衡系统（LightBalance-Core）架构与运行指南\n\n---\n\n## 一、系统架构总览"
+    }
+  }
+}
