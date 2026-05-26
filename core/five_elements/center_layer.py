@@ -202,7 +202,10 @@ class CenterLayer:
 
     def _extract_tool_name(self, content: str) -> Optional[str]:
         """提取工具名称（操作类 + 系统类）"""
-        # 系统类工具映射（优先匹配——一次性命令词）
+        # 清理输入：去标点
+        clean = content.strip().rstrip('？?!！。.，,、；:： ')
+
+        # 系统类工具映射（精确匹配 —— 只有用户明确说这个词才触发）
         system_mapping = {
             "自检": "self_check",
             "归档": "get_archive_stats",
@@ -211,11 +214,10 @@ class CenterLayer:
             "提交": "git_log",
             "历史": "git_log",
         }
-        for keyword, tool in system_mapping.items():
-            if keyword in content:
-                return tool
+        if clean in system_mapping:
+            return system_mapping[clean]
 
-        # 操作类工具映射
+        # 操作类工具映射（保留子串匹配，因为常出现在短语中如"帮我打开文件"）
         tool_mapping = {
             "打开": "open_file",
             "运行": "run_command",
