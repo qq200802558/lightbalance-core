@@ -2,7 +2,7 @@
 """⚡ 轻衡系统 — 唯一启动入口
 
 双击运行 → 守护程序进系统托盘 → 右键菜单管理一切。
-.pyw 后缀 = 无控制台窗口。启动错误会弹出完整详情窗口。
+.pyw 后缀 = 无控制台窗口。
 """
 
 import sys, os, traceback
@@ -11,12 +11,11 @@ _ERROR_LOG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "guardian"
 
 
 def _alert_full(title: str, message: str):
-    """弹大窗口显示完整错误详情"""
+    """启动期错误弹窗（运行后错误走 error_channel）"""
     try:
         from guardian.error_dialog import show_error
         show_error(title, message, traceback.format_exc(), _ERROR_LOG)
     except Exception:
-        # 连 error_dialog 都坏了，降级为 messagebox
         try:
             import tkinter
             from tkinter import messagebox
@@ -26,7 +25,6 @@ def _alert_full(title: str, message: str):
             root.destroy()
         except Exception:
             pass
-    # 无论如何写入日志
     try:
         os.makedirs(os.path.dirname(_ERROR_LOG), exist_ok=True)
         with open(_ERROR_LOG, "w", encoding="utf-8") as f:
@@ -39,6 +37,7 @@ def _alert_full(title: str, message: str):
 def main():
     try:
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        from guardian.error_channel import EC, capture_exception
         from guardian.tray import run
         run()
     except ImportError as e:

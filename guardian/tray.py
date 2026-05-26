@@ -10,6 +10,9 @@ import json
 import time
 import subprocess
 import threading
+import traceback as tb_mod
+
+from guardian.error_channel import EC
 
 GUARDIAN_DIR = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(GUARDIAN_DIR)
@@ -60,12 +63,54 @@ def _start(mod: str, name: str, env_add: dict = None) -> bool:
     if env_add:
         env.update(env_add)
     try:
-        p = subprocess.Popen([sys.executable, "-m", mod], cwd=ROOT, env=env)
+        p = subprocess.Popen(
+            [sys.executable, "-m", mod], cwd=ROOT, env=env,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            text=True, encoding="utf-8", errors="replace",
+        )
         _procs[name] = p
         log(f"启动 {name}  ({mod})  PID={p.pid}")
+        EC.emit_info("guardian", f"启动 {name}  ({mod})  PID={p.pid}")
+
+        # 后台读取 stderr，实时喂入错误通道
+        def _pipe_stderr():
+            try:
+                for line in iter(p.stderr.readline, ""):
+                    if line.strip():
+                        EC.emit_warning(name, line.strip())
+            except Exception:
+                pass
+            finally:
+                # 进程退出后，检查是否有完整错误
+                ret = p.poll()
+                if ret is not None and ret != 0 and ret not in (0, -15, 0xC000013A):
+                    EC.emit_error("guardian", f"{name} 异常退出 (code={ret})")
+
+        t = threading.Thread(target=_pipe_stderr, daemon=True)
+        t.start()
+        # 同样捕获 stdout 中的 ERROR/WARNING 行
+        def _pipe_stdout():
+            try:
+                for line in iter(p.stdout.readline, ""):
+                    line = line.strip()
+                    if not line:
+                        continue
+                    if line.startswith("❌") or line.startswith("ERROR") or "Traceback" in line:
+                        EC.emit_error(name, line)
+                    elif line.startswith("⚠️") or line.startswith("WARNING"):
+                        EC.emit_warning(name, line)
+                    elif line.startswith("✅"):
+                        EC.emit_info(name, line)
+            except Exception:
+                pass
+
+        t2 = threading.Thread(target=_pipe_stdout, daemon=True)
+        t2.start()
         return True
     except Exception as e:
-        log(f"启动 {name} 失败: {e}")
+        msg = f"启动 {name} 失败: {e}"
+        log(msg)
+        EC.emit_error("guardian", msg, tb_mod.format_exc())
         return False
 
 
@@ -129,12 +174,14 @@ def check_all():
             log(f"⚠️ {name} 已停止")
             _crash += 1
             _procs.pop(name, None)
+            EC.emit_warning("guardian", f"{name} 已停止 (crash #{_crash})")
             # GUI 窗口：用户手动关闭的，永不自动重启
             if name in ("gui_a", "gui_b"):
                 s["auto_once"] = [x for x in s.get("auto_once", []) if x != name]
                 continue
             # A/B 实例：核心进程，自动恢复
             if name in ("vA", "vB"):
+                EC.emit_info("guardian", f"自动恢复 {name}")
                 launch_instance(name)
 
     s["crash_count"] = _crash
@@ -367,12 +414,12 @@ class _Badge:
                     "QMenu::item { color:#eee; padding:6px 20px; border-radius:3px; }"
                     "QMenu::item:selected { background:#444; }"
                 )
-                m.addAction("🚪 退出守护").triggered.connect(
-                    lambda: (_Badge.destroy(), _stop_all(), QApplication.quit())
+                m.addAction("📋 错误日志中心").triggered.connect(
+                    lambda: threading.Thread(target=show_viewer, daemon=True).start()
                 )
                 m.addSeparator()
-                m.addAction("📋 日志").triggered.connect(
-                    lambda: os.startfile(LOG_FILE) if hasattr(os, 'startfile') else None
+                m.addAction("🚪 退出守护").triggered.connect(
+                    lambda: (_Badge.destroy(), _stop_all(), QApplication.quit())
                 )
                 m.exec(event.globalPosition().toPoint())
 
@@ -426,6 +473,9 @@ def run():
     tray = QSystemTrayIcon(icon)
     tray.setToolTip("轻衡守护")
 
+    # 导入错误通道查看器
+    from guardian.error_channel import show_viewer
+
     menu = QMenu()
     status_item = menu.addAction("● 空闲")
     status_item.setEnabled(False)
@@ -439,11 +489,19 @@ def run():
     menu.addAction("🔴 启动 A/B 双实例").triggered.connect(launch_both_instances)
     menu.addAction("⏹ 停止所有").triggered.connect(_stop_all)
     menu.addSeparator()
-    menu.addAction("📋 日志").triggered.connect(
+    menu.addAction("📋 错误日志中心").triggered.connect(
+        _show_tk_viewer
+    )
+
+    def _show_tk_viewer():
+        threading.Thread(target=show_viewer, daemon=True).start()
+    menu.addAction("📂 原始日志文件").triggered.connect(
         lambda: os.startfile(LOG_FILE) if hasattr(os, 'startfile') else None
     )
+    menu.addSeparator()
     menu.addAction("🚪 退出守护").triggered.connect(lambda: (_Badge.destroy(), _stop_all(), app.quit()))
     tray.setContextMenu(menu)
+
 
     # 托盘点击：左键/双击显示/隐藏悬浮球
     def _toggle_badge():
@@ -512,8 +570,9 @@ def run():
 
     # ── 启动通知（气泡） ──
     QTimer.singleShot(800, lambda: tray.showMessage(
-        "轻衡守护", "已在后台运行 · 右下角悬浮球常亮 ✓\n关闭的窗口不会再自动打开",
-        QSystemTrayIcon.MessageIcon.Information, 3000
+        "轻衡守护 · 已就绪",
+        "右下角悬浮球常亮 ✓  右键 → 错误日志中心查看所有异常",
+        QSystemTrayIcon.MessageIcon.Information, 4000
     ))
 
     sys.exit(app.exec())

@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """轻衡守护 — 双击进托盘（无控制台窗口）
 
-启动错误会弹出完整详情窗口。
+启动错误走统一错误通道。
 """
 
 import sys, os, traceback
@@ -10,6 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 def main():
     try:
+        from guardian.error_channel import EC, capture_exception
         from guardian.tray import run
         run()
     except ImportError as e:

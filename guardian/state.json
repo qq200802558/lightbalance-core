@@ -1,7 +1,5 @@
 {
   "launched": [],
-  "auto_once": [
-    "gui_b"
-  ],
+  "auto_once": [],
   "crash_count": 0
 }
