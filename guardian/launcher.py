@@ -64,7 +64,7 @@ class ProcessManager:
         """启动指定版本的子进程"""
         entry = os.path.join(ROOT, "releases", version_id, "app", "chat_app.py")
         if not os.path.isfile(entry):
-            entry = os.path.join(ROOT, "app", "chat_app.py")
+            entry = os.path.join(ROOT, "app", "gui_b.py")
 
         env = os.environ.copy()
         env["INSTANCE_ID"] = version_id
