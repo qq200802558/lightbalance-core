@@ -514,18 +514,28 @@ core/
 ## 快速启动命令
 
 ```bash
-# Phase 0 验证
-python app/chat_app.py
-python app/cli.py "你好"
-python app/five_cli.py --status
+# GUI A — 经典三栏（传统 Agent + main_window）
+python -m app.gui_a
 
-# Phase 1 验证
-python -c "from core.evolution.diff_sensor import DiffSensor; print('OK')"
+# GUI B — 增强版（五元素闭环 + chat_window）
+python -m app.gui_b
 
-# Phase 2 验证
+# CLI 对话
+python -m app.cli "你好"
+
+# 五元素系统状态
+python -m app.five_cli --status
+
+# 差分感知状态
+python -m core.evolution status
+
+# 差分趋势
+python -m core.evolution trends
+
+# 守护程序
 python guardian/daemon.py
 
-# Phase 3 验证
+# A/B 双实例启动（需先启动守护）
 $env:INSTANCE_ID="vA"; python releases/vA/app/chat_app.py
 $env:INSTANCE_ID="vB"; python releases/vB/app/chat_app.py
 ```
