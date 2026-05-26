@@ -2,3 +2,4 @@
 {"source": "gui_b", "level": "ERROR", "message": "模型加载失败", "detail": "ModuleNotFoundError: No module named 'torch'\n...", "suggestions": ["pip install pyside6", "pip install openai", "pip install -r requirements.txt"], "timestamp": 1779766934.4271667}
 {"source": "guardian", "level": "WARNING", "message": "CPU 模式", "detail": "", "suggestions": [], "timestamp": 1779766934.4295065}
 {"source": "test", "level": "ERROR", "message": "除零错误", "detail": "Traceback (most recent call last):\n  File \"C:\\Users\\Administrator\\Desktop\\lightbalance-core\\_verify_channel.py\", line 48, in <module>\n    1/0\n    ~^~\nZeroDivisionError: division by zero\n", "suggestions": [], "timestamp": 1779766934.439706}
+{"source": "guardian", "level": "INFO", "message": "启动 gui_b  (app.gui_b)  PID=8912", "detail": "", "suggestions": [], "timestamp": 1779767189.704818}
