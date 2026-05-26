@@ -150,8 +150,7 @@ def run():
         from guardian.resources.icon import COLORS, create_circle_pixmap
     except ImportError:
         log("需要安装 PySide6: pip install pyside6")
-        print("[guardian] 需要安装 PySide6: pip install pyside6")
-        sys.exit(1)
+        raise  # 抛给调用方（light.pyw / daemon.pyw）弹窗提示
 
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
