@@ -2,7 +2,7 @@
 """⚡ 轻衡系统 — 唯一启动入口
 
 双击运行 → 守护程序进系统托盘 → 右键菜单管理一切。
-.pyw 后缀 = 无控制台窗口。启动错误会弹出提示框。
+.pyw 后缀 = 无控制台窗口。启动错误会弹出完整详情窗口。
 """
 
 import sys, os, traceback
@@ -10,21 +10,28 @@ import sys, os, traceback
 _ERROR_LOG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "guardian", "startup_error.log")
 
 
-def _alert(title: str, msg: str):
-    """弹窗显示错误（不依赖 PySide6）"""
+def _alert_full(title: str, message: str):
+    """弹大窗口显示完整错误详情"""
     try:
-        import tkinter
-        from tkinter import messagebox
-        root = tkinter.Tk()
-        root.withdraw()
-        messagebox.showerror(title, msg)
-        root.destroy()
+        from guardian.error_dialog import show_error
+        show_error(title, message, traceback.format_exc(), _ERROR_LOG)
     except Exception:
-        pass
-    # 同时写入日志
+        # 连 error_dialog 都坏了，降级为 messagebox
+        try:
+            import tkinter
+            from tkinter import messagebox
+            root = tkinter.Tk()
+            root.withdraw()
+            messagebox.showerror(title, message + "\n\n(无法加载错误详情窗口)")
+            root.destroy()
+        except Exception:
+            pass
+    # 无论如何写入日志
     try:
+        os.makedirs(os.path.dirname(_ERROR_LOG), exist_ok=True)
         with open(_ERROR_LOG, "w", encoding="utf-8") as f:
-            f.write(f"{title}\n{msg}\n")
+            f.write(f"{title}\n{'='*60}\n{message}\n\n")
+            traceback.print_exc(file=f)
     except Exception:
         pass
 
@@ -35,22 +42,14 @@ def main():
         from guardian.tray import run
         run()
     except ImportError as e:
-        _alert(
+        _alert_full(
             "轻衡系统 · 启动失败",
-            f"缺少依赖模块:\n\n{e}\n\n"
+            f"缺少依赖模块：{e}\n\n"
             f"可能原因：PySide6 未安装\n"
-            f"解决办法：pip install pyside6\n\n"
-            f"详细日志: {_ERROR_LOG}"
+            f"解决办法：pip install pyside6"
         )
-    except Exception as e:
-        _alert(
-            "轻衡系统 · 启动异常",
-            f"{type(e).__name__}: {e}\n\n"
-            f"详细日志: {_ERROR_LOG}"
-        )
-        traceback.print_exc()
-        with open(_ERROR_LOG, "a", encoding="utf-8") as f:
-            traceback.print_exc(file=f)
+    except Exception:
+        _alert_full("轻衡系统 · 启动异常", "启动过程中发生未预期的错误，详情如下：")
 
 
 if __name__ == "__main__":
