@@ -489,12 +489,13 @@ def run():
     menu.addAction("🔴 启动 A/B 双实例").triggered.connect(launch_both_instances)
     menu.addAction("⏹ 停止所有").triggered.connect(_stop_all)
     menu.addSeparator()
-    menu.addAction("📋 错误日志中心").triggered.connect(
-        _show_tk_viewer
-    )
 
     def _show_tk_viewer():
         threading.Thread(target=show_viewer, daemon=True).start()
+
+    menu.addAction("📋 错误日志中心").triggered.connect(
+        _show_tk_viewer
+    )
     menu.addAction("📂 原始日志文件").triggered.connect(
         lambda: os.startfile(LOG_FILE) if hasattr(os, 'startfile') else None
     )
