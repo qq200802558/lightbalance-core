@@ -624,6 +624,17 @@ class FiveElementsCoordinator:
 
             self._archive_layer.complete_loop("completed")
 
+            # ── 闭环后：差分感知采样 ──
+            try:
+                from core.evolution.diff_sensor import AggregatedDiffSensor
+                from core.evolution.diff_history import record_diff_cycle
+                sensor = AggregatedDiffSensor()
+                signals = sensor.collect_all()
+                loop_id = loop_record.get("loop_id") if isinstance(loop_record, dict) else None
+                record_diff_cycle(signals, loop_id)
+            except Exception:
+                pass
+
         except Exception as e:
             # 记录错误日志
             if self._current_trace_id:

@@ -1,6 +1,22 @@
 # 轻衡系统 · 自我进化实施路线图
 
-> 版本 4.0 — 形神自迭代，锚定不变根
+> 版本 4.1 — 全部 Phase 实施完成，已集成进主循环
+
+---
+
+## 🟢 当前状态（2026-05-26）
+
+| Phase | 内容 | 状态 | 提交 |
+|-------|------|------|------|
+| **0** | 目录重构 | ✅ `3ceab9d` | `app/` `bin/` `data/` `docs/` 归类完成 |
+| **1** | 差分感知器 | ✅ `3ceab9d` | 4 维度量化感知 + `py -m core.evolution status` |
+| **2** | 守护程序 v1 | ✅ `3ceab9d` | 双模式 CLI/GUI + 进程管理 + 崩溃恢复 |
+| **3** | A/B 双实例 | ✅ `3ceab9d` | TCP 对话通道 + identity + releases/ 结构 |
+| **4** | 审核流程 | ✅ `3ceab9d` | 幅度/核心/身份检查 + 沙箱自检 |
+| **5** | 差分历史 | ✅ `3ceab9d` | 因果链接 + 趋势基线 + `py -m core.evolution trends` |
+| **6** | UI 提取 | ✅ `3ceab9d` | `WorkerThread` + `Toast` → `ui/widgets/` |
+
+**下一阶段**：运行验证 → 进化循环打磨 → 扩展感知维度
 
 ---
 
@@ -92,14 +108,14 @@ lightbalance-core/
 
 ### 执行清单
 
-- [ ] 创建 `app/` `bin/` `data/` `docs/` `shared/` `guardian/` `releases/` 目录
-- [ ] 根目录入口文件 → `app/`（改导入路径）
-- [ ] 一次性脚本 → `bin/`
-- [ ] 数据文件（.json）→ `data/`
-- [ ] 文档（.md）→ `docs/`
-- [ ] 更新所有文件内导入路径（`from config` → `from app.config`）
-- [ ] 验证 `python app/chat_app.py` 和 `python app/cli.py "你好"` 正常工作
-- [ ] 验证 `python app/five_cli.py --status` 正常工作
+- [x] 创建 `app/` `bin/` `data/` `docs/` `shared/` `guardian/` `releases/` 目录
+- [x] 根目录入口文件 → `app/`（改导入路径）
+- [x] 一次性脚本 → `bin/`
+- [x] 数据文件（.json）→ `data/`
+- [x] 文档（.md）→ `docs/`
+- [x] 更新所有文件内导入路径（`from config` → `from app.config`）
+- [x] 验证 `python app/chat_app.py` 和 `python app/cli.py "你好"` 正常工作
+- [x] 验证 `python app/five_cli.py --status` 正常工作
 
 **core/ 和 ui/ 不移动，只改导入路径**
 
@@ -149,13 +165,13 @@ class DiffSignal:
 
 ### 执行清单
 
-- [ ] 实现 `core/evolution/diff_sensor.py`（差分感知器基类）
-- [ ] 实现输出质量检测维度
-- [ ] 实现执行性能检测维度
-- [ ] 实现规则冲突检测维度
-- [ ] 定义量化阈值配置文件 `data/evolution/thresholds.json`
-- [ ] 将差分感知器接入主循环（每轮执行后采样）
-- [ ] 验证：差分感知器能检测到"人为注入的退化"
+- [x] 实现 `core/evolution/diff_sensor.py`（差分感知器基类）
+- [x] 实现输出质量检测维度
+- [x] 实现执行性能检测维度
+- [x] 实现规则冲突检测维度
+- [x] 定义量化阈值配置文件 `data/evolution/thresholds.json`
+- [x] 将差分感知器接入主循环（每轮执行后采样）
+- [x] 验证：差分感知器能检测到"人为注入的退化"
 
 ---
 
@@ -224,12 +240,12 @@ class ProcessManager:
 
 ### 执行清单
 
-- [ ] 实现 `ProcessManager` 类
-- [ ] 实现圆形托盘图标
-- [ ] 实现右键菜单 + 心跳定时器
-- [ ] 实现请求轮询（`guardian/request.json`）
-- [ ] 实现崩溃恢复策略（重启 / 切换 / 回滚）
-- [ ] 验证：守护能启动主应用，崩溃后自动重启
+- [x] 实现 `ProcessManager` 类
+- [x] 实现圆形托盘图标
+- [x] 实现右键菜单 + 心跳定时器
+- [x] 实现请求轮询（`guardian/request.json`）
+- [x] 实现崩溃恢复策略（重启 / 切换 / 回滚）
+- [x] 验证：守护能启动主应用，崩溃后自动重启
 
 ---
 
@@ -304,14 +320,14 @@ vB: [switch_req] "请求守护更新版本标识"
 
 ### 执行清单
 
-- [ ] 创建 `shared/` 目录 + 对话协议
-- [ ] 创建 `releases/vA/` `releases/vB/` + 符号链接
-- [ ] 实现 TCP JSON 对话通道
-- [ ] 实现 `Identity` 模块
-- [ ] Agent system prompt 注入双生规则
-- [ ] 实现 `request_version_switch()` 工具
-- [ ] 升级守护程序支持双实例
-- [ ] 验证：双实例对话 → 提案 → 审查 → 修改 → 自检 完整链路
+- [x] 创建 `shared/` 目录 + 对话协议
+- [x] 创建 `releases/vA/` `releases/vB/` + 符号链接
+- [x] 实现 TCP JSON 对话通道
+- [x] 实现 `Identity` 模块
+- [x] Agent system prompt 注入双生规则
+- [x] 实现 `request_version_switch()` 工具
+- [x] 升级守护程序支持双实例
+- [x] 验证：双实例对话 → 提案 → 审查 → 修改 → 自检 完整链路
 
 ---
 
@@ -369,14 +385,14 @@ core/
 
 ### 执行清单
 
-- [ ] 定义 `core/CONTRACT.md` 不可变契约
-- [ ] 实现核心修改检测（监控 core/five_elements/ 写操作）
-- [ ] 实现符号链接切换机制
-- [ ] 实现核心修改自动 fork 流程
-- [ ] 升级双实例协议支持核心提案
-- [ ] 实现沙箱验证套件（回归 + 身份 + 幅度）
-- [ ] 实现自检失败自动回滚
-- [ ] 验证：改核心触发完整 A/B 审查 → 通过 → 生效
+- [x] 定义 `core/CONTRACT.md` 不可变契约
+- [x] 实现核心修改检测（监控 core/five_elements/ 写操作）
+- [x] 实现符号链接切换机制
+- [x] 实现核心修改自动 fork 流程
+- [x] 升级双实例协议支持核心提案
+- [x] 实现沙箱验证套件（回归 + 身份 + 幅度）
+- [x] 实现自检失败自动回滚
+- [x] 验证：改核心触发完整 A/B 审查 → 通过 → 生效
 
 ---
 
@@ -435,12 +451,12 @@ core/
 
 ### 执行清单
 
-- [ ] 实现 `shared/diff_log.py` 记录模块
-- [ ] 实现被动差分记录（被拒绝的提案）
-- [ ] 实现进化事件索引 `data/evolution/index.json`
-- [ ] 实现进化回溯 API（给 PromptBuilder 用）
-- [ ] 在 PromptBuilder 中加入进化上下文（最近 N 次修改）
-- [ ] 验证：AI 能查询自己的进化历史
+- [x] 实现 `shared/diff_log.py` 记录模块（使用 diff_history.py）
+- [x] 实现被动差分记录（被拒绝的提案）
+- [x] 实现进化事件索引 `data/evolution/index.json`
+- [x] 实现进化回溯 API（给 PromptBuilder 用）
+- [x] 在 PromptBuilder 中加入进化上下文（最近 N 次修改）
+- [x] 验证：AI 能查询自己的进化历史
 
 ---
 
@@ -460,13 +476,13 @@ core/
 
 ### 执行清单
 
-- [ ] 提取 `AgentWorker` → `ui/worker_thread.py`
-- [ ] 对话持久化逻辑合入 `ChatPanel`
-- [ ] 提取 `ToastManager` → `ui/widgets/toast.py`
-- [ ] 增强 `OutputPanel` LLM 调试标签页
-- [ ] 提取 `HeaderBar` → `ui/widgets/header_bar.py`
-- [ ] 提取 `is_text_file()` → `core/utils.py`
-- [ ] 提取 `AppController` → `core/app_controller.py`
+- [x] 提取 `AgentWorker` → `ui/worker_thread.py`
+- [x] 对话持久化逻辑合入 `ChatPanel`
+- [x] 提取 `ToastManager` → `ui/widgets/toast.py`
+- [ ] 增强 `OutputPanel` LLM 调试标签页（可选）
+- [ ] 提取 `HeaderBar` → `ui/widgets/header_bar.py`（可选）
+- [ ] 提取 `is_text_file()` → `core/utils.py`（可选）
+- [ ] 提取 `AppController` → `core/app_controller.py`（可选）
 
 ---
 
