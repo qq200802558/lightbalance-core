@@ -302,5 +302,43 @@
         "timestamp": "2026-05-26T11:53:43.900934"
       }
     ]
+  },
+  {
+    "loop_id": "loop_1779767796",
+    "timestamp": "2026-05-26T11:56:36.924027",
+    "signals": [
+      {
+        "dimension": "output_quality",
+        "magnitude": 0.0,
+        "threshold": 0.2,
+        "evidence": "样本不足 (0/10)",
+        "triggered": false,
+        "timestamp": "2026-05-26T11:56:36.923504"
+      },
+      {
+        "dimension": "exec_performance",
+        "magnitude": 0.0,
+        "threshold": 300,
+        "evidence": "样本不足 (0/5)",
+        "triggered": false,
+        "timestamp": "2026-05-26T11:56:36.923522"
+      },
+      {
+        "dimension": "rule_conflict",
+        "magnitude": 0.0,
+        "threshold": 0.0,
+        "evidence": "检测到 0 条规则冲突，最近: ",
+        "triggered": false,
+        "timestamp": "2026-05-26T11:56:36.923531"
+      },
+      {
+        "dimension": "user_interaction",
+        "magnitude": 0.0,
+        "threshold": 3.0,
+        "evidence": "样本不足 (0/5)",
+        "triggered": false,
+        "timestamp": "2026-05-26T11:56:36.923537"
+      }
+    ]
   }
 ]

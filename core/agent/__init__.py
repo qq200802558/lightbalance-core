@@ -112,15 +112,9 @@ class Agent:
         templates = _load_templates()
         for t in templates:
             for trigger in t.get("triggers", []):
-                # 短触发词（≤3字符）精确匹配：防止"测试"误匹配"测试计划"
-                if len(trigger) <= 3:
-                    clean = user_input.strip().rstrip('？?!！。.，,、；:： ')
-                    if clean == trigger:
-                        return t["response"], t.get("brief", False)
-                # 长触发词（≥4字符）子串匹配：如"你有意识吗"
-                else:
-                    if trigger in user_input:
-                        return t["response"], t.get("brief", False)
+                clean = user_input.strip().rstrip('？?!！。.，,、；:： ')
+                if clean == trigger:
+                    return t["response"], t.get("brief", False)
         return None
 
     def _build_enhanced_prompt(self):
