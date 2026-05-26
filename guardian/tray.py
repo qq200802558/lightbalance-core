@@ -9,6 +9,7 @@ import os
 import json
 import time
 import subprocess
+import threading
 
 GUARDIAN_DIR = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(GUARDIAN_DIR)
@@ -38,7 +39,7 @@ def _state() -> dict:
     try:
         return json.load(open(p, encoding="utf-8"))
     except (FileNotFoundError, json.JSONDecodeError):
-        return {"launched": [], "crash_count": 0}
+        return {"launched": [], "auto_once": [], "crash_count": 0}
 
 
 def _save_state(s: dict):
@@ -116,7 +117,7 @@ def launch_both_instances():
     launch_vB()
 
 
-# ── 崩溃检测 ────────────────────────────────────────
+# ── 崩溃检测（不自动重启 gui_b，它是一次性窗口） ──
 
 def check_all():
     global _crash
@@ -128,16 +129,137 @@ def check_all():
             log(f"⚠️ {name} 已停止")
             _crash += 1
             _procs.pop(name, None)
-            # 自动重启
+            # gui_b 一次性窗口，永不自动重启
+            if name == "gui_b":
+                s["auto_once"] = [x for x in s.get("auto_once", []) if x != "gui_b"]
+                continue
             if name == "gui_a":
                 launch_gui_a()
-            elif name == "gui_b":
-                launch_gui_b()
             elif name in ("vA", "vB"):
                 launch_instance(name)
 
     s["crash_count"] = _crash
     _save_state(s)
+
+
+# ── 桌面悬浮球（看门狗指示灯） ──────────────────────
+
+class _Badge:
+    """桌面右下角悬浮状态球 — 托盘被 Win10/11 隐藏时也能看到"""
+
+    _widget = None
+
+    @classmethod
+    def create(cls, status_getter, menu):
+        """创建或返回已有悬浮球"""
+        if cls._widget is not None:
+            return cls._widget
+        from PySide6.QtWidgets import QWidget, QMenu
+        from PySide6.QtCore import Qt, QTimer
+        from PySide6.QtGui import QPainter, QColor, QFont, QMouseEvent, QCursor
+        from PySide6.QtGui import QGuiApplication
+
+        class _CircleBadge(QWidget):
+            def __init__(self):
+                super().__init__()
+                self._get_status = status_getter
+                self._menu_ref = menu
+                self._hovered = False
+                self._drag_pos = None
+                self.setWindowFlags(
+                    Qt.WindowType.FramelessWindowHint |
+                    Qt.WindowType.WindowStaysOnTopHint |
+                    Qt.WindowType.Tool |
+                    Qt.WindowType.X11BypassWindowManagerHint
+                )
+                self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+                self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+                self.setFixedSize(28, 28)
+                self._font = QFont("Segoe UI", 8)
+                self._pos_from_right = 12
+                self._pos_from_bottom = 48
+                self._reposition()
+                self._flash_timer = QTimer()
+                self._flash_timer.timeout.connect(self.update)
+                self._flash_timer.start(1000)
+
+            def _reposition(self):
+                screen = QGuiApplication.primaryScreen()
+                if screen:
+                    g = screen.availableGeometry()
+                    self.move(g.right() - self._pos_from_right - self.width(),
+                              g.bottom() - self._pos_from_bottom - self.height())
+
+            def paintEvent(self, event):
+                from guardian.resources.icon import COLORS
+                painter = QPainter(self)
+                painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+                _, color_key = self._get_status()
+                color = COLORS.get(color_key, COLORS["stopped"])
+                c = QColor(color)
+                c.setAlpha(220 if not self._hovered else 255)
+                painter.setBrush(c)
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.drawEllipse(2, 2, 24, 24)
+                if self._hovered:
+                    painter.setPen(QColor(255, 255, 255, 200))
+                    painter.setFont(self._font)
+                    painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, "●")
+                painter.end()
+
+            def enterEvent(self, event):
+                self._hovered = True
+                self.update()
+
+            def leaveEvent(self, event):
+                self._hovered = False
+                self.update()
+
+            def mousePressEvent(self, event: QMouseEvent):
+                if event.button() == Qt.MouseButton.LeftButton:
+                    self._drag_pos = event.globalPosition().toPoint()
+                elif event.button() == Qt.MouseButton.RightButton:
+                    m = self._menu_ref() if callable(self._menu_ref) else self._menu_ref
+                    if m:
+                        m.exec(QCursor.pos())
+
+            def mouseMoveEvent(self, event: QMouseEvent):
+                if self._drag_pos:
+                    delta = event.globalPosition().toPoint() - self._drag_pos
+                    self.move(self.pos() + delta)
+                    self._drag_pos = event.globalPosition().toPoint()
+
+            def mouseReleaseEvent(self, event):
+                self._drag_pos = None
+
+            def wheelEvent(self, event):
+                self.hide()
+
+        cls._widget = _CircleBadge()
+        return cls._widget
+
+    @classmethod
+    def show(cls):
+        if cls._widget:
+            cls._widget._reposition()
+            cls._widget.show()
+            cls._widget.raise_()
+
+    @classmethod
+    def hide(cls):
+        if cls._widget:
+            cls._widget.hide()
+
+    @classmethod
+    def update_color(cls):
+        if cls._widget:
+            cls._widget.update()
+
+    @classmethod
+    def destroy(cls):
+        if cls._widget:
+            cls._widget.deleteLater()
+            cls._widget = None
 
 
 # ── 托盘 UI ─────────────────────────────────────────
@@ -150,7 +272,7 @@ def run():
         from guardian.resources.icon import COLORS, create_circle_pixmap
     except ImportError:
         log("需要安装 PySide6: pip install pyside6")
-        raise  # 抛给调用方（light.pyw / daemon.pyw）弹窗提示
+        raise
 
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
@@ -176,10 +298,32 @@ def run():
     menu.addAction("📋 日志").triggered.connect(
         lambda: os.startfile(LOG_FILE) if hasattr(os, 'startfile') else None
     )
-    menu.addAction("🚪 退出守护").triggered.connect(lambda: (_stop_all(), app.quit()))
+    menu.addAction("🚪 退出守护").triggered.connect(lambda: (_Badge.destroy(), _stop_all(), app.quit()))
     tray.setContextMenu(menu)
 
+    # 托盘点击：左键/双击显示/隐藏悬浮球
+    def _toggle_badge():
+        if _Badge._widget and _Badge._widget.isVisible():
+            _Badge.hide()
+        else:
+            _Badge.show()
+    tray.activated.connect(lambda reason: (
+        _toggle_badge() if reason in (
+            tray.ActivationReason.Trigger if hasattr(tray, 'ActivationReason') else
+            tray.ActivationReason.DoubleClick if hasattr(tray, 'ActivationReason') else
+            0
+        ) else None
+    ))
+
+    # ── 状态聚合 ──
+    _current_color = "stopped"
+    _current_text = "● 空闲"
+
+    def _get_status():
+        return _current_text, _current_color
+
     def tick():
+        nonlocal _current_color, _current_text
         check_all()
         alive = [k for k in _procs if _alive(k)]
         n = len(alive)
@@ -189,6 +333,7 @@ def run():
             c, s = COLORS["warning"], f"● 1 个运行"
         else:
             c, s = COLORS["running"], f"● {n} 个运行"
+        _current_color, _current_text = c, s
 
         pix = create_circle_pixmap(c)
         if pix:
@@ -196,9 +341,40 @@ def run():
         tray.setToolTip(f"轻衡守护 · {s}")
         status_item.setText(s)
 
-    QTimer().timeout.connect(tick)
-    QTimer().start(1000)
+        _Badge.update_color()
+
+    _timer = QTimer()
+    _timer.timeout.connect(tick)
+    _timer.start(1000)
+
+    # ── 启动悬浮球 ──
+    _Badge.create(_get_status, lambda: tray.contextMenu())
+    _Badge.show()
+    log("悬浮球就绪")
+
+    # ── 自动启动 gui_b（仅一次） ──
+    def _auto_launch():
+        s = _state()
+        if "gui_b" not in s.get("auto_once", []):
+            log("自动启动 GUI B（增强版）")
+            launch_gui_b()
+            s["auto_once"] = s.get("auto_once", []) + ["gui_b"]
+            _save_state(s)
+
+    QTimer.singleShot(500, _auto_launch)
 
     tray.show()
     log("守护托盘就绪")
+
+    # ── 启动通知（气泡） ──
+    QTimer.singleShot(800, lambda: tray.showMessage(
+        "轻衡守护", "已在后台运行 · 右下角悬浮球常亮 ✓",
+        QSystemTrayIcon.MessageIcon.Information, 3000
+    ))
+
     sys.exit(app.exec())
+
+
+# 退出抢救：如果 sys.exit 没走通，确保进程清理
+import atexit
+atexit.register(_stop_all)
