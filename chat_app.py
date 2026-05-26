@@ -1,25 +1,14 @@
-#!/usr/bin/env python
-"""轻衡系统 - 桌面聊天客户端启动脚本"""
+#!/usr/bin/env python3
+"""GUI B 兼容入口 — 转发到 app/gui_b（增强版五元素）"""
 
 import sys
 import os
 
-# 添加项目路径
-ROOT_DIR = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, ROOT_DIR)
+ROOT = os.path.dirname(os.path.abspath(__file__))
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
 
-def main():
-    """启动桌面聊天窗口"""
-    try:
-        from ui.chat_window import run
-        run()
-    except ImportError as e:
-        print(f"[ERROR] 导入模块失败: {e}")
-        print("请确保已安装依赖: pip install pyside6")
-        sys.exit(1)
-    except Exception as e:
-        print(f"[ERROR] 启动失败: {e}")
-        sys.exit(1)
+from app.gui_b import main
 
 if __name__ == "__main__":
     main()

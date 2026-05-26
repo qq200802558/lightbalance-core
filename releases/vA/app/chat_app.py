@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""vA 实例启动入口 — 设置身份后转发到主入口"""
+"""vA 实例启动入口 — 设置身份后启动 gui_b（增强版）"""
 
 import os
 import sys
@@ -12,5 +12,5 @@ if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
 if __name__ == "__main__":
-    from app.chat_app import run
+    from app.gui_b import run
     run()
