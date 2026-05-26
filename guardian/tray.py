@@ -512,7 +512,7 @@ def run():
 
     # ── 启动通知（气泡） ──
     QTimer.singleShot(800, lambda: tray.showMessage(
-        "轻衡守护", "已在后台运行 · 右下角悬浮球常亮 ✓",
+        "轻衡守护", "已在后台运行 · 右下角悬浮球常亮 ✓\n关闭的窗口不会再自动打开",
         QSystemTrayIcon.MessageIcon.Information, 3000
     ))
 
