@@ -13,6 +13,7 @@ import threading
 import traceback as tb_mod
 
 from guardian.error_channel import EC
+from guardian.singleton import ensure_single_instance
 
 GUARDIAN_DIR = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(GUARDIAN_DIR)
@@ -62,6 +63,13 @@ def _start(mod: str, name: str, env_add: dict = None) -> bool:
     env = os.environ.copy()
     if env_add:
         env.update(env_add)
+    
+    # 修复 Qt DPI 问题 - 在启动 GUI 进程时设置必要的环境变量
+    env['QT_AUTO_SCREEN_SCALE_FACTOR'] = '0'
+    env['QT_SCALE_FACTOR'] = '1'
+    env['QT_ENABLE_HIGHDPI_SCALING'] = '0'
+    env['QT_DPI_AWARENESS'] = '0'
+    
     try:
         p = subprocess.Popen(
             [sys.executable, "-m", mod], cwd=ROOT, env=env,
@@ -456,6 +464,9 @@ class _Badge:
 # ── 托盘 UI ─────────────────────────────────────────
 
 def run():
+    # ── 防重复启动检查 ──
+    ensure_single_instance("lightbalance_guardian")
+    
     try:
         from PySide6.QtWidgets import QApplication, QSystemTrayIcon, QMenu
         from PySide6.QtCore import QTimer

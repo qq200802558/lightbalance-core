@@ -14,6 +14,10 @@ build/
 **/secret_keys.json
 **/git_token.json
 
+# 工具执行记录与记忆（内含工具调用结果，可能包含敏感信息）
+memory/
+history/
+
 # 归档备份链（自动备份嵌套过深，不入仓）
 archive/backups/
 

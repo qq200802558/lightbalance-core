@@ -12,5 +12,7 @@ if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
 if __name__ == "__main__":
+    from guardian.singleton import ensure_single_instance
+    ensure_single_instance(f"lightbalance_{os.environ['INSTANCE_ID']}")
     from app.gui_b import run
     run()

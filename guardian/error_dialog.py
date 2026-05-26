@@ -7,6 +7,8 @@ import tkinter
 from tkinter import scrolledtext
 import traceback as tb_mod
 import os
+import sys
+import threading
 
 
 def show_error(title: str, message: str, detail: str = "", log_path: str = ""):
@@ -88,3 +90,46 @@ def show_error_with_traceback(title: str, message: str, log_path: str = ""):
         except Exception:
             pass
     show_error(title, message, detail, log_path)
+
+
+def _exception_dialog(exc_type, exc_value, exc_tb, log_path=""):
+    """统一的异常弹窗：写日志 + 弹出错误对话框"""
+    if log_path:
+        try:
+            with open(log_path, "a", encoding="utf-8") as f:
+                f.write(f"\n{'='*60}\n")
+                f.write(f"未处理异常 [{exc_type.__name__}]: {exc_value}\n")
+                tb_mod.print_tb(exc_tb, file=f)
+                f.write(f"{'='*60}\n")
+        except Exception:
+            pass
+    try:
+        show_error(
+            "轻衡系统 · 未处理异常",
+            f"{exc_type.__name__}: {exc_value}",
+            "".join(tb_mod.format_exception(exc_type, exc_value, exc_tb)),
+            log_path,
+        )
+    except Exception:
+        pass
+
+
+def setup_excepthook(source: str = "app"):
+    """安装全局异常钩子，所有未捕获异常自动弹窗
+
+    应在主线程入口尽早调用，同时安装 sys.excepthook 和 threading.excepthook。
+    """
+    ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    log_path = os.path.join(ROOT, "debug_err.log")
+
+    def _hook(exc_type, exc_value, exc_tb):
+        _exception_dialog(exc_type, exc_value, exc_tb, log_path)
+
+    sys.excepthook = _hook
+
+    def _thread_hook(args):
+        exc_type, exc_value, exc_tb = args.exc_type, args.exc_value, args.exc_traceback
+        if exc_type is not None:
+            _hook(exc_type, exc_value, exc_tb)
+
+    threading.excepthook = _thread_hook

@@ -1,11 +1,15 @@
-轻衡系统 · 启动异常
+轻衡系统 · 启动失败
 ============================================================
-启动过程中发生未预期的错误，详情如下：
+缺少依赖模块：No module named 'fcntl'
+
+可能原因：PySide6 未安装
+解决办法：pip install pyside6
 
 Traceback (most recent call last):
-  File "C:\Users\Administrator\Desktop\lightbalance-core\light.pyw", line 42, in main
-    run()
-    ~~~^^
-  File "C:\Users\Administrator\Desktop\lightbalance-core\guardian\tray.py", line 493, in run
-    _show_tk_viewer
-UnboundLocalError: cannot access local variable '_show_tk_viewer' where it is not associated with a value
+  File "C:\Users\Administrator\Desktop\lightbalance-core\light.pyw", line 41, in main
+    from guardian.tray import run
+  File "C:\Users\Administrator\Desktop\lightbalance-core\guardian\tray.py", line 16, in <module>
+    from guardian.singleton import ensure_single_instance
+  File "C:\Users\Administrator\Desktop\lightbalance-core\guardian\singleton.py", line 10, in <module>
+    import fcntl
+ModuleNotFoundError: No module named 'fcntl'

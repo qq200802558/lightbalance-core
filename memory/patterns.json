@@ -359,7 +359,7 @@
       "run_command"
     ],
     "examples": [
-      "{\n  \"llm_provider\": \"deepseek\",\n  \"deepseek_api_key\": \"sk-0dfc032866b2499e811fea1064c4d66b\",\n  \"deep"
+      "{\n  \"llm_provider\": \"deepseek\",\n  sk-xxxxxx[REDACTED]\",\n  \"deep"
     ],
     "first_seen": "2026-05-10T23:28:54.237774",
     "last_seen": "2026-05-10T23:28:54.237786",

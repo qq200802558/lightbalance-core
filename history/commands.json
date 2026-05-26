@@ -228,7 +228,7 @@
     "arguments": {
       "path": "C:\\Users\\logg\\Desktop\\plaw\\config.json"
     },
-    "result_preview": "{\n  \"llm_provider\": \"deepseek\",\n  \"deepseek_api_key\": \"sk-5ac757eb632b41b89eadd5d98509b6cb\",\n  \"deepseek_model\": \"deepseek-chat\",\n  \"qwen_api_key\": \"\",\n  \"qwen_model\": \"qwen-plus\",\n  \"glm_api_key\": \"\",\n  \"glm_model\": \"glm-4-plus\",\n  \"system_prompt\": \"你是一个智能的个人助手，名叫 Plaw。你可以帮助用户完成各种电脑操作。\\n当用户请求涉及实际操作",
+    "result_preview": "{\n  \"llm_provider\": \"deepseek\",\n  sk-xxxxxx[REDACTED]\",\n  \"deepseek_model\": \"deepseek-chat\",\n  \"qwen_api_key\": \"\",\n  \"qwen_model\": \"qwen-plus\",\n  \"glm_api_key\": \"\",\n  \"glm_model\": \"glm-4-plus\",\n  \"system_prompt\": \"你是一个智能的个人助手，名叫 Plaw。你可以帮助用户完成各种电脑操作。\\n当用户请求涉及实际操作",
     "success": true
   },
   {
@@ -278,7 +278,7 @@
     "arguments": {
       "path": "config.json"
     },
-    "result_preview": "{\n  \"llm_provider\": \"deepseek\",\n  \"deepseek_api_key\": \"sk-5ac757eb632b41b89eadd5d98509b6cb\",\n  \"deepseek_model\": \"deepseek-chat\",\n  \"qwen_api_key\": \"\",\n  \"qwen_model\": \"qwen-plus\",\n  \"glm_api_key\": \"\",\n  \"glm_model\": \"glm-4-plus\",\n  \"system_prompt\": \"你是一个智能的个人助手，名叫 Plaw。你可以帮助用户完成各种电脑操作。\\n当用户请求涉及实际操作",
+    "result_preview": "{\n  \"llm_provider\": \"deepseek\",\n  sk-xxxxxx[REDACTED]\",\n  \"deepseek_model\": \"deepseek-chat\",\n  \"qwen_api_key\": \"\",\n  \"qwen_model\": \"qwen-plus\",\n  \"glm_api_key\": \"\",\n  \"glm_model\": \"glm-4-plus\",\n  \"system_prompt\": \"你是一个智能的个人助手，名叫 Plaw。你可以帮助用户完成各种电脑操作。\\n当用户请求涉及实际操作",
     "success": true
   },
   {
@@ -1177,7 +1177,7 @@
     "arguments": {
       "path": "C:\\Users\\logg\\Desktop\\plaw\\config.json"
     },
-    "result_preview": "{\n  \"llm_provider\": \"deepseek\",\n  \"deepseek_api_key\": \"sk-5ac757eb632b41b89eadd5d98509b6cb\",\n  \"deepseek_model\": \"deepseek-chat\",\n  \"qwen_api_key\": \"\",\n  \"qwen_model\": \"qwen-plus\",\n  \"glm_api_key\": \"\",\n  \"glm_model\": \"glm-4-plus\",\n  \"system_prompt\": \"你是一个智能的个人助手，名叫 Plaw。你可以帮助用户完成各种电脑操作，包括修改 Plaw 自身代",
+    "result_preview": "{\n  \"llm_provider\": \"deepseek\",\n  sk-xxxxxx[REDACTED]\",\n  \"deepseek_model\": \"deepseek-chat\",\n  \"qwen_api_key\": \"\",\n  \"qwen_model\": \"qwen-plus\",\n  \"glm_api_key\": \"\",\n  \"glm_model\": \"glm-4-plus\",\n  \"system_prompt\": \"你是一个智能的个人助手，名叫 Plaw。你可以帮助用户完成各种电脑操作，包括修改 Plaw 自身代",
     "success": true
   },
   {
@@ -2033,7 +2033,7 @@
     "arguments": {
       "path": "C:\\Users\\logg\\Desktop\\plaw\\config.json"
     },
-    "result_preview": "{\n  \"llm_provider\": \"deepseek\",\n  \"deepseek_api_key\": \"sk-0dfc032866b2499e811fea1064c4d66b\",\n  \"deepseek_model\": \"deepseek-v4-flash\",\n  \"qwen_api_key\": \"\",\n  \"qwen_model\": \"qwen-plus\",\n  \"glm_api_key\": \"\",\n  \"glm_model\": \"glm-4-plus\",\n  \"system_prompt\": \"你是 Plaw，一个智能个人助手。\\n\\n【工具使用铁律】\\n1. 当用户明确说「不要调用",
+    "result_preview": "{\n  \"llm_provider\": \"deepseek\",\n  sk-xxxxxx[REDACTED]\",\n  \"deepseek_model\": \"deepseek-v4-flash\",\n  \"qwen_api_key\": \"\",\n  \"qwen_model\": \"qwen-plus\",\n  \"glm_api_key\": \"\",\n  \"glm_model\": \"glm-4-plus\",\n  \"system_prompt\": \"你是 Plaw，一个智能个人助手。\\n\\n【工具使用铁律】\\n1. 当用户明确说「不要调用",
     "success": true
   },
   {
@@ -2153,7 +2153,7 @@
     "arguments": {
       "path": "C:\\Users\\logg\\Desktop\\plaw\\config.json"
     },
-    "result_preview": "{\n  \"llm_provider\": \"deepseek\",\n  \"deepseek_api_key\": \"sk-0dfc032866b2499e811fea1064c4d66b\",\n  \"deepseek_model\": \"deepseek-v4-flash\",\n  \"qwen_api_key\": \"\",\n  \"qwen_model\": \"qwen-plus\",\n  \"glm_api_key\": \"\",\n  \"glm_model\": \"glm-4-plus\",\n  \"system_prompt\": \"你是 Plaw，一个智能个人助手。\\n\\n【工具使用铁律】\\n1. 当用户明确说「不要调用",
+    "result_preview": "{\n  \"llm_provider\": \"deepseek\",\n  sk-xxxxxx[REDACTED]\",\n  \"deepseek_model\": \"deepseek-v4-flash\",\n  \"qwen_api_key\": \"\",\n  \"qwen_model\": \"qwen-plus\",\n  \"glm_api_key\": \"\",\n  \"glm_model\": \"glm-4-plus\",\n  \"system_prompt\": \"你是 Plaw，一个智能个人助手。\\n\\n【工具使用铁律】\\n1. 当用户明确说「不要调用",
     "success": true
   },
   {

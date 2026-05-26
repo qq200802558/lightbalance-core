@@ -1,17 +1,32 @@
-"""轻衡系统 A 界面 — 经典三栏布局（传统 Agent）
+"""轻衡系统 A 界面 — 增强版聊天窗口（五元素闭环）
 
-main_window: QSplitter 文件浏览器 + 对话 + 输出面板
+ChatWindow: FiveElementsAgent + 数据流可视化 + 工作流面板
 启动命令:
   py -m app.gui_a
 """
 
 import sys
 import os
-import traceback
+
+
+def _safe_print(*args, **kwargs):
+    try:
+        print(*args, **kwargs)
+    except UnicodeEncodeError:
+        try:
+            out = " ".join(str(a).encode("utf-8", errors="replace").decode("gbk", errors="replace") for a in args)
+            print(out, **kwargs)
+        except Exception:
+            pass
+
 
 def run():
-    _global_excepthook = _make_excepthook()
-    sys.excepthook = _global_excepthook
+    # 防重复启动检查
+    from guardian.singleton import ensure_single_instance
+    ensure_single_instance("lightbalance_gui_a")
+    
+    from guardian.error_dialog import setup_excepthook
+    setup_excepthook("gui_a")
 
     ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     sys.path.insert(0, ROOT_DIR)
@@ -20,27 +35,19 @@ def run():
     try:
         from core.state_bus.server import start_server
         start_server(host="127.0.0.1", port=PANEL_PORT, debug=False)
-        print(f"🌐 状态面板: http://127.0.0.1:{PANEL_PORT}")
+        _safe_print(f"[状态面板] http://127.0.0.1:{PANEL_PORT}")
     except Exception as e:
-        print(f"⚠️ 状态面板启动失败: {e}")
+        _safe_print(f"[!] 状态面板启动失败: {e}")
 
-    from ui.main_window import run as _run
-    _run()
-
-
-def _make_excepthook():
-    def _hook(exc_type, exc_value, exc_tb):
-        log_path = os.path.join(
-            os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-            "debug_err.log"
-        )
-        with open(log_path, "a", encoding="utf-8") as f:
-            f.write(f"\n{'='*60}\n")
-            f.write(f"未处理异常 [{exc_type.__name__}]: {exc_value}\n")
-            traceback.print_tb(exc_tb, file=f)
-            f.write(f"{'='*60}\n")
-        print(f"❌ 未处理异常: {exc_type.__name__}: {exc_value}", file=sys.stderr)
-    return _hook
+    try:
+        from ui.chat_window import run as _run
+        _run()
+    except ImportError as e:
+        from guardian.error_dialog import show_error
+        show_error("轻衡系统 · 启动失败", f"缺少依赖模块: {e}\n\npip install pyside6")
+        sys.exit(1)
+    except Exception:
+        sys.exit(1)
 
 
 if __name__ == "__main__":

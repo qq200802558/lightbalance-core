@@ -1,0 +1,62 @@
+
+============================================================
+未处理异常 [AttributeError]: 'ChatWindow' object has no attribute '_all_docks'
+  File "<string>", line 1, in <module>
+    import sys; import os; sys.path.insert(0, 'c:\\Users\\Administrator\\Desktop\\lightbalance-core'); os.environ['QT_AUTO_SCREEN_SCALE_FACTOR'] = '0'; os.environ['QT_SCALE_FACTOR'] = '1'; from PySide6.QtWidgets import QApplication; app = QApplication([]); print('QApplication 创建成功'); from ui.chat_window import ChatWindow; w = ChatWindow(); print('ChatWindow 创建成功'); w.show(); print('窗口已显示'); app.exec(); print('exec 结束')
+                                                                                                                                                                                                                                                                                                                                            ~~~~~~~~~~^^
+  File "c:\Users\Administrator\Desktop\lightbalance-core\ui\chat_window.py", line 1149, in __init__
+    self._setup_ui()
+    ~~~~~~~~~~~~~~^^
+  File "c:\Users\Administrator\Desktop\lightbalance-core\ui\chat_window.py", line 1444, in _setup_ui
+    self._update_layout_panel_info()
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^
+  File "c:\Users\Administrator\Desktop\lightbalance-core\ui\chat_window.py", line 1728, in _update_layout_panel_info
+    for key, dock in self._all_docks.items():
+                     ^^^^^^^^^^^^^^^
+============================================================
+
+============================================================
+未处理异常 [KeyError]: 'file_editor'
+  File "<string>", line 1, in <module>
+    import sys; sys.path.insert(0, 'c:\\Users\\Administrator\\Desktop\\lightbalance-core'); from ui.chat_window import ChatWindow; from PySide6.QtWidgets import QApplication; app = QApplication([]); w = ChatWindow(); w.show(); app.exec()
+                                                                                                                                                                                                           ~~~~~~~~~~^^
+  File "c:\Users\Administrator\Desktop\lightbalance-core\ui\chat_window.py", line 1149, in __init__
+    self._setup_ui()
+    ~~~~~~~~~~~~~~^^
+  File "c:\Users\Administrator\Desktop\lightbalance-core\ui\chat_window.py", line 1477, in _setup_ui
+    self._file_editor_dock = make_dock("file_editor", self._file_editor_splitter, Qt.LeftDockWidgetArea)
+                             ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "c:\Users\Administrator\Desktop\lightbalance-core\ui\chat_window.py", line 1362, in make_dock
+    colors = self._dock_colors[key]
+             ~~~~~~~~~~~~~~~~~^^^^^
+============================================================
+
+============================================================
+未处理异常 [AttributeError]: 'ChatWindow' object has no attribute '_layout_panel'
+  File "<string>", line 1, in <module>
+    import sys; sys.path.insert(0, 'c:\\Users\\Administrator\\Desktop\\lightbalance-core'); from ui.chat_window import ChatWindow; from PySide6.QtWidgets import QApplication; app = QApplication([]); w = ChatWindow(); w.show(); app.exec()
+                                                                                                                                                                                                           ~~~~~~~~~~^^
+  File "c:\Users\Administrator\Desktop\lightbalance-core\ui\chat_window.py", line 1149, in __init__
+    self._setup_ui()
+    ~~~~~~~~~~~~~~^^
+  File "c:\Users\Administrator\Desktop\lightbalance-core\ui\chat_window.py", line 1522, in _setup_ui
+    self._update_layout_panel_info()
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^
+  File "c:\Users\Administrator\Desktop\lightbalance-core\ui\chat_window.py", line 1906, in _update_layout_panel_info
+    self._layout_panel.set_dock_info(dock_info)
+    ^^^^^^^^^^^^^^^^^^
+============================================================
+
+============================================================
+未处理异常 [AttributeError]: 'ChatWindow' object has no attribute '_layout_dock'
+  File "c:\Users\Administrator\Desktop\lightbalance-core\ui\chat_window.py", line 1986, in _toggle_layout_panel
+    if self._layout_dock.isVisible():
+       ^^^^^^^^^^^^^^^^^
+============================================================
+
+============================================================
+未处理异常 [AttributeError]: 'ChatWindow' object has no attribute '_layout_dock'
+  File "c:\Users\Administrator\Desktop\lightbalance-core\ui\chat_window.py", line 1986, in _toggle_layout_panel
+    if self._layout_dock.isVisible():
+       ^^^^^^^^^^^^^^^^^
+============================================================
