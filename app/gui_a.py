@@ -24,12 +24,6 @@ def run():
     except Exception as e:
         print(f"⚠️ 状态面板启动失败: {e}")
 
-    try:
-        import webbrowser
-        webbrowser.open(f"http://127.0.0.1:{PANEL_PORT}")
-    except Exception:
-        pass
-
     from ui.main_window import run as _run
     _run()
 

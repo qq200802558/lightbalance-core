@@ -1267,3 +1267,58 @@
 2026-05-11 22:01:49,292 [SECURITY] 127.0.0.1 - - [11/May/2026 22:01:49] "GET /api/status HTTP/1.1" 200 -
 2026-05-11 22:01:51,305 [SECURITY] 127.0.0.1 - - [11/May/2026 22:01:51] "GET /api/status HTTP/1.1" 200 -
 2026-05-11 22:01:53,296 [SECURITY] 127.0.0.1 - - [11/May/2026 22:01:53] "GET /api/status HTTP/1.1" 200 -
+
+============================================================
+未处理异常 [ImportError]: cannot import name 'import_string' from partially initialized module 'pydantic._internal._validators' (most likely due to a circular import) (C:\Users\Administrator\AppData\Local\Programs\Python\Python314\Lib\site-packages\pydantic\_internal\_validators.py)
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "C:\Users\Administrator\Desktop\lightbalance-core\app\gui_a.py", line 53, in <module>
+    run()
+    ~~~^^
+  File "C:\Users\Administrator\Desktop\lightbalance-core\app\gui_a.py", line 33, in run
+    from ui.main_window import run as _run
+  File "C:\Users\Administrator\Desktop\lightbalance-core\ui\main_window.py", line 32, in <module>
+    from core.llm import LLMClient
+  File "C:\Users\Administrator\Desktop\lightbalance-core\core\llm.py", line 3, in <module>
+    from openai import OpenAI
+  File "C:\Users\Administrator\AppData\Local\Programs\Python\Python314\Lib\site-packages\openai\__init__.py", line 9, in <module>
+    from . import types
+  File "C:\Users\Administrator\AppData\Local\Programs\Python\Python314\Lib\site-packages\openai\types\__init__.py", line 5, in <module>
+    from .batch import Batch as Batch
+  File "C:\Users\Administrator\AppData\Local\Programs\Python\Python314\Lib\site-packages\openai\types\batch.py", line 6, in <module>
+    from .._models import BaseModel
+  File "C:\Users\Administrator\AppData\Local\Programs\Python\Python314\Lib\site-packages\openai\_models.py", line 40, in <module>
+    import pydantic
+  File "C:\Users\Administrator\AppData\Local\Programs\Python\Python314\Lib\site-packages\pydantic\__init__.py", line 422, in <module>
+    _getattr_migration = getattr_migration(__name__)
+  File "C:\Users\Administrator\AppData\Local\Programs\Python\Python314\Lib\site-packages\pydantic\_migration.py", line 262, in getattr_migration
+    from .errors import PydanticImportError
+  File "shibokensupport/signature/loader.py", line 71, in feature_imported
+  File "shibokensupport/feature.py", line 147, in feature_imported
+  File "shibokensupport/feature.py", line 158, in _mod_uses_pyside
+  File "C:\Users\Administrator\AppData\Local\Programs\Python\Python314\Lib\inspect.py", line 1161, in getsource
+    lines, lnum = getsourcelines(object)
+                  ~~~~~~~~~~~~~~^^^^^^^^
+  File "C:\Users\Administrator\AppData\Local\Programs\Python\Python314\Lib\inspect.py", line 1142, in getsourcelines
+    object = unwrap(object)
+  File "C:\Users\Administrator\AppData\Local\Programs\Python\Python314\Lib\inspect.py", line 684, in unwrap
+    while not isinstance(func, type) and hasattr(func, '__wrapped__'):
+                                         ~~~~~~~^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Administrator\AppData\Local\Programs\Python\Python314\Lib\site-packages\pydantic\_migration.py", line 280, in wrapper
+    from ._internal._validators import import_string
+  File "C:\Users\Administrator\AppData\Local\Programs\Python\Python314\Lib\site-packages\pydantic\_internal\_validators.py", line 25, in <module>
+    from pydantic.errors import PydanticSchemaGenerationError
+  File "shibokensupport/signature/loader.py", line 71, in feature_imported
+  File "shibokensupport/feature.py", line 147, in feature_imported
+  File "shibokensupport/feature.py", line 158, in _mod_uses_pyside
+  File "C:\Users\Administrator\AppData\Local\Programs\Python\Python314\Lib\inspect.py", line 1161, in getsource
+    lines, lnum = getsourcelines(object)
+                  ~~~~~~~~~~~~~~^^^^^^^^
+  File "C:\Users\Administrator\AppData\Local\Programs\Python\Python314\Lib\inspect.py", line 1142, in getsourcelines
+    object = unwrap(object)
+  File "C:\Users\Administrator\AppData\Local\Programs\Python\Python314\Lib\inspect.py", line 684, in unwrap
+    while not isinstance(func, type) and hasattr(func, '__wrapped__'):
+                                         ~~~~~~~^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Administrator\AppData\Local\Programs\Python\Python314\Lib\site-packages\pydantic\_migration.py", line 280, in wrapper
+    from ._internal._validators import import_string
+============================================================

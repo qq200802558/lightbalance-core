@@ -117,7 +117,7 @@ def launch_both_instances():
     launch_vB()
 
 
-# ── 崩溃检测（不自动重启 gui_b，它是一次性窗口） ──
+# ── 崩溃检测（仅 A/B 实例自恢复，GUI 窗口关闭不重开） ──
 
 def check_all():
     global _crash
@@ -129,13 +129,12 @@ def check_all():
             log(f"⚠️ {name} 已停止")
             _crash += 1
             _procs.pop(name, None)
-            # gui_b 一次性窗口，永不自动重启
-            if name == "gui_b":
-                s["auto_once"] = [x for x in s.get("auto_once", []) if x != "gui_b"]
+            # GUI 窗口：用户手动关闭的，永不自动重启
+            if name in ("gui_a", "gui_b"):
+                s["auto_once"] = [x for x in s.get("auto_once", []) if x != name]
                 continue
-            if name == "gui_a":
-                launch_gui_a()
-            elif name in ("vA", "vB"):
+            # A/B 实例：核心进程，自动恢复
+            if name in ("vA", "vB"):
                 launch_instance(name)
 
     s["crash_count"] = _crash

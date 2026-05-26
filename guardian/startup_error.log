@@ -1,11 +1,11 @@
 轻衡系统 · 启动异常
-============================================================
-启动过程中发生未预期的错误，详情如下：
+RuntimeError: Signal source has been deleted
 
+详细日志: C:\Users\Administrator\Desktop\lightbalance-core\guardian\startup_error.log
 Traceback (most recent call last):
-  File "C:\Users\Administrator\Desktop\lightbalance-core\light.pyw", line 43, in main
-    run()
-    ~~~^^
+  File "C:\Users\Administrator\Desktop\lightbalance-core\light.pyw", line 36, in main
+    pass
   File "C:\Users\Administrator\Desktop\lightbalance-core\guardian\tray.py", line 199, in run
-    _timer = QTimer()
+    btn_b.clicked.connect(lambda: (launch_gui_b(), self.hide()))
+    ^^^^^^^^^^^^^^^^^^
 RuntimeError: Signal source has been deleted
