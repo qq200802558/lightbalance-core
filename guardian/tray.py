@@ -154,11 +154,80 @@ class _Badge:
         """创建或返回已有悬浮球"""
         if cls._widget is not None:
             return cls._widget
-        from PySide6.QtWidgets import QWidget, QMenu
-        from PySide6.QtCore import Qt, QTimer
-        from PySide6.QtGui import QPainter, QColor, QFont, QMouseEvent, QCursor
+        from PySide6.QtWidgets import QWidget, QMenu, QHBoxLayout, QPushButton
+        from PySide6.QtCore import Qt, QTimer, QPropertyAnimation
+        from PySide6.QtGui import QPainter, QColor, QFont, QMouseEvent, QCursor, QAction, QPen
         from PySide6.QtGui import QGuiApplication
 
+        # ── 控制条：左键点击展开 ──
+        class _ControlBar(QWidget):
+            def __init__(self, badge):
+                super().__init__()
+                self._badge = badge
+                self.setWindowFlags(
+                    Qt.WindowType.FramelessWindowHint |
+                    Qt.WindowType.WindowStaysOnTopHint |
+                    Qt.WindowType.Tool |
+                    Qt.WindowType.X11BypassWindowManagerHint
+                )
+                self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+                self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+                self.setFixedSize(200, 36)
+                self._build_ui()
+                self._hide_timer = QTimer()
+                self._hide_timer.setSingleShot(True)
+                self._hide_timer.timeout.connect(self.hide)
+
+            def _build_ui(self):
+                layout = QHBoxLayout(self)
+                layout.setContentsMargins(4, 2, 4, 2)
+                layout.setSpacing(4)
+                btn_b = QPushButton("▶ B")
+                btn_a = QPushButton("◈ A")
+                btn_stop = QPushButton("⏹")
+                btn_quit = QPushButton("✕")
+                style = (
+                    "QPushButton { background:#3a3a3a; color:#eee; border:none; "
+                    "border-radius:4px; padding:3px 8px; font:9pt 'Microsoft YaHei'; }"
+                    "QPushButton:hover { background:#555; }"
+                )
+                for b in (btn_b, btn_a, btn_stop, btn_quit):
+                    b.setStyleSheet(style)
+                    b.setFixedHeight(28)
+                    layout.addWidget(b)
+                btn_a.clicked.connect(lambda: (launch_gui_a(), self.hide()))
+                btn_b.clicked.connect(lambda: (launch_gui_b(), self.hide()))
+                btn_stop.clicked.connect(lambda: (_stop_all(), self._refresh()))
+                btn_quit.clicked.connect(lambda: (_Badge.destroy(), _stop_all(), QApplication.quit()))
+
+            def show_next_to(self, badge_widget):
+                p = badge_widget.pos()
+                self.move(p.x() - self.width() - 4, p.y() + (badge_widget.height() - self.height()) // 2)
+                self.show()
+                self.raise_()
+                self._schedule_hide()
+
+            def _schedule_hide(self):
+                self._hide_timer.start(5000)
+
+            def _refresh(self):
+                self._hide_timer.start(5000)
+
+            def enterEvent(self, event):
+                self._hide_timer.stop()
+
+            def leaveEvent(self, event):
+                self._schedule_hide()
+
+            def paintEvent(self, event):
+                painter = QPainter(self)
+                painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+                painter.setBrush(QColor(30, 30, 30, 210))
+                painter.setPen(QPen(QColor(80, 80, 80, 160), 1))
+                painter.drawRoundedRect(self.rect().adjusted(1, 1, -2, -2), 8, 8)
+                painter.end()
+
+        # ── 悬浮球本体 ──
         class _CircleBadge(QWidget):
             def __init__(self):
                 super().__init__()
@@ -166,6 +235,12 @@ class _Badge:
                 self._menu_ref = menu
                 self._hovered = False
                 self._drag_pos = None
+                self._click_drag_threshold = 5
+                self._press_pos = None
+                self._flash_phase = 0
+                self._flashing = True
+                self._flash_count = 0
+                self._bar = None
                 self.setWindowFlags(
                     Qt.WindowType.FramelessWindowHint |
                     Qt.WindowType.WindowStaysOnTopHint |
@@ -179,9 +254,24 @@ class _Badge:
                 self._pos_from_right = 12
                 self._pos_from_bottom = 48
                 self._reposition()
+
+                # 启动闪烁动画
                 self._flash_timer = QTimer()
-                self._flash_timer.timeout.connect(self.update)
-                self._flash_timer.start(1000)
+                self._flash_timer.timeout.connect(self._flash_tick)
+                self._flash_timer.start(120)
+
+            def _flash_tick(self):
+                self._flash_count += 1
+                self._flash_phase = (self._flash_phase + 1) % 4
+                self.update()
+                if self._flash_count > 30:
+                    self._flashing = False
+                    self._flash_timer.stop()
+                    self._flash_timer.timeout.disconnect()
+                    # 恢复为正常刷新
+                    self._flash_timer = QTimer()
+                    self._flash_timer.timeout.connect(self.update)
+                    self._flash_timer.start(1000)
 
             def _reposition(self):
                 screen = QGuiApplication.primaryScreen()
@@ -197,10 +287,25 @@ class _Badge:
                 _, color_key = self._get_status()
                 color = COLORS.get(color_key, COLORS["stopped"])
                 c = QColor(color)
-                c.setAlpha(220 if not self._hovered else 255)
-                painter.setBrush(c)
-                painter.setPen(Qt.PenStyle.NoPen)
-                painter.drawEllipse(2, 2, 24, 24)
+                if self._flashing:
+                    # 闪烁：alpha 在 120-255 之间跳动
+                    alphas = [180, 255, 140, 255]
+                    c.setAlpha(alphas[self._flash_phase % 4])
+                    # 闪烁时画两个同心圆（脉冲效果）
+                    painter.setBrush(c)
+                    painter.setPen(QPen(QColor(color, 120), 2))
+                    painter.drawEllipse(1, 1, 26, 26)
+                    # 外圈脉冲
+                    c2 = QColor(color)
+                    c2.setAlpha(80)
+                    painter.setBrush(Qt.BrushStyle.NoBrush)
+                    painter.setPen(QPen(c2, 2))
+                    painter.drawEllipse(0, 0, 28, 28)
+                else:
+                    c.setAlpha(220 if not self._hovered else 255)
+                    painter.setBrush(c)
+                    painter.setPen(Qt.PenStyle.NoPen)
+                    painter.drawEllipse(2, 2, 24, 24)
                 if self._hovered:
                     painter.setPen(QColor(255, 255, 255, 200))
                     painter.setFont(self._font)
@@ -217,23 +322,60 @@ class _Badge:
 
             def mousePressEvent(self, event: QMouseEvent):
                 if event.button() == Qt.MouseButton.LeftButton:
+                    self._press_pos = event.globalPosition().toPoint()
                     self._drag_pos = event.globalPosition().toPoint()
                 elif event.button() == Qt.MouseButton.RightButton:
-                    m = self._menu_ref() if callable(self._menu_ref) else self._menu_ref
-                    if m:
-                        m.exec(QCursor.pos())
+                    self._show_right_menu(event)
 
             def mouseMoveEvent(self, event: QMouseEvent):
                 if self._drag_pos:
-                    delta = event.globalPosition().toPoint() - self._drag_pos
-                    self.move(self.pos() + delta)
-                    self._drag_pos = event.globalPosition().toPoint()
+                    delta = (event.globalPosition().toPoint() - self._drag_pos).manhattanLength()
+                    if delta > self._click_drag_threshold:
+                        moved = event.globalPosition().toPoint() - self._press_pos
+                        self.move(self.pos() + moved)
+                        self._press_pos = event.globalPosition().toPoint()
+                        self._drag_pos = event.globalPosition().toPoint()
+                        # 拖动时隐藏控制条
+                        if self._bar:
+                            self._bar.hide()
 
             def mouseReleaseEvent(self, event):
+                if event.button() == Qt.MouseButton.LeftButton and self._press_pos:
+                    delta = (event.globalPosition().toPoint() - self._press_pos).manhattanLength()
+                    if delta < self._click_drag_threshold:
+                        # 单击 → 展开/收起控制条
+                        self._toggle_bar()
                 self._drag_pos = None
+                self._press_pos = None
+
+            def _toggle_bar(self):
+                if self._bar is None:
+                    self._bar = _ControlBar(self)
+                if self._bar.isVisible():
+                    self._bar.hide()
+                else:
+                    self._bar.show_next_to(self)
 
             def wheelEvent(self, event):
                 self.hide()
+                if self._bar:
+                    self._bar.hide()
+
+            def _show_right_menu(self, event):
+                m = QMenu(self)
+                m.setStyleSheet(
+                    "QMenu { background:#2d2d2d; border:1px solid #555; padding:4px; }"
+                    "QMenu::item { color:#eee; padding:6px 20px; border-radius:3px; }"
+                    "QMenu::item:selected { background:#444; }"
+                )
+                m.addAction("🚪 退出守护").triggered.connect(
+                    lambda: (_Badge.destroy(), _stop_all(), QApplication.quit())
+                )
+                m.addSeparator()
+                m.addAction("📋 日志").triggered.connect(
+                    lambda: os.startfile(LOG_FILE) if hasattr(os, 'startfile') else None
+                )
+                m.exec(event.globalPosition().toPoint())
 
         cls._widget = _CircleBadge()
         return cls._widget
@@ -258,6 +400,9 @@ class _Badge:
     @classmethod
     def destroy(cls):
         if cls._widget:
+            if cls._widget._bar:
+                cls._widget._bar.deleteLater()
+                cls._widget._bar = None
             cls._widget.deleteLater()
             cls._widget = None
 
