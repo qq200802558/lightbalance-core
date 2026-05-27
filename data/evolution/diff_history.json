@@ -1366,5 +1366,271 @@
         "timestamp": "2026-05-27T07:30:05.269088"
       }
     ]
+  },
+  {
+    "loop_id": "loop_1779878197",
+    "timestamp": "2026-05-27T18:36:37.207133",
+    "signals": [
+      {
+        "dimension": "output_quality",
+        "magnitude": 0.0,
+        "threshold": 0.2,
+        "evidence": "样本不足 (0/10)",
+        "triggered": false,
+        "timestamp": "2026-05-27T18:36:37.205311"
+      },
+      {
+        "dimension": "exec_performance",
+        "magnitude": 0.0,
+        "threshold": 300,
+        "evidence": "样本不足 (0/5)",
+        "triggered": false,
+        "timestamp": "2026-05-27T18:36:37.205342"
+      },
+      {
+        "dimension": "rule_conflict",
+        "magnitude": 0.0,
+        "threshold": 0.0,
+        "evidence": "检测到 0 条规则冲突，最近: ",
+        "triggered": false,
+        "timestamp": "2026-05-27T18:36:37.205356"
+      },
+      {
+        "dimension": "user_interaction",
+        "magnitude": 0.0,
+        "threshold": 3.0,
+        "evidence": "样本不足 (0/5)",
+        "triggered": false,
+        "timestamp": "2026-05-27T18:36:37.205368"
+      }
+    ]
+  },
+  {
+    "loop_id": "loop_1779878387",
+    "timestamp": "2026-05-27T18:39:47.266803",
+    "signals": [
+      {
+        "dimension": "output_quality",
+        "magnitude": 0.0,
+        "threshold": 0.2,
+        "evidence": "样本不足 (0/10)",
+        "triggered": false,
+        "timestamp": "2026-05-27T18:39:47.265710"
+      },
+      {
+        "dimension": "exec_performance",
+        "magnitude": 0.0,
+        "threshold": 300,
+        "evidence": "样本不足 (0/5)",
+        "triggered": false,
+        "timestamp": "2026-05-27T18:39:47.265730"
+      },
+      {
+        "dimension": "rule_conflict",
+        "magnitude": 0.0,
+        "threshold": 0.0,
+        "evidence": "检测到 0 条规则冲突，最近: ",
+        "triggered": false,
+        "timestamp": "2026-05-27T18:39:47.265739"
+      },
+      {
+        "dimension": "user_interaction",
+        "magnitude": 0.0,
+        "threshold": 3.0,
+        "evidence": "样本不足 (0/5)",
+        "triggered": false,
+        "timestamp": "2026-05-27T18:39:47.265748"
+      }
+    ]
+  },
+  {
+    "loop_id": "loop_1779878513",
+    "timestamp": "2026-05-27T18:41:53.547636",
+    "signals": [
+      {
+        "dimension": "output_quality",
+        "magnitude": 0.0,
+        "threshold": 0.2,
+        "evidence": "样本不足 (0/10)",
+        "triggered": false,
+        "timestamp": "2026-05-27T18:41:53.545989"
+      },
+      {
+        "dimension": "exec_performance",
+        "magnitude": 0.0,
+        "threshold": 300,
+        "evidence": "样本不足 (0/5)",
+        "triggered": false,
+        "timestamp": "2026-05-27T18:41:53.546005"
+      },
+      {
+        "dimension": "rule_conflict",
+        "magnitude": 0.0,
+        "threshold": 0.0,
+        "evidence": "检测到 0 条规则冲突，最近: ",
+        "triggered": false,
+        "timestamp": "2026-05-27T18:41:53.546014"
+      },
+      {
+        "dimension": "user_interaction",
+        "magnitude": 0.0,
+        "threshold": 3.0,
+        "evidence": "样本不足 (0/5)",
+        "triggered": false,
+        "timestamp": "2026-05-27T18:41:53.546021"
+      }
+    ]
+  },
+  {
+    "loop_id": "loop_1779878702",
+    "timestamp": "2026-05-27T18:45:02.072809",
+    "signals": [
+      {
+        "dimension": "output_quality",
+        "magnitude": 0.0,
+        "threshold": 0.2,
+        "evidence": "样本不足 (0/10)",
+        "triggered": false,
+        "timestamp": "2026-05-27T18:45:02.071322"
+      },
+      {
+        "dimension": "exec_performance",
+        "magnitude": 0.0,
+        "threshold": 300,
+        "evidence": "样本不足 (0/5)",
+        "triggered": false,
+        "timestamp": "2026-05-27T18:45:02.071339"
+      },
+      {
+        "dimension": "rule_conflict",
+        "magnitude": 0.0,
+        "threshold": 0.0,
+        "evidence": "检测到 0 条规则冲突，最近: ",
+        "triggered": false,
+        "timestamp": "2026-05-27T18:45:02.071348"
+      },
+      {
+        "dimension": "user_interaction",
+        "magnitude": 0.0,
+        "threshold": 3.0,
+        "evidence": "样本不足 (0/5)",
+        "triggered": false,
+        "timestamp": "2026-05-27T18:45:02.071355"
+      }
+    ]
+  },
+  {
+    "loop_id": "loop_1779878924",
+    "timestamp": "2026-05-27T18:48:44.405332",
+    "signals": [
+      {
+        "dimension": "output_quality",
+        "magnitude": 0.0,
+        "threshold": 0.2,
+        "evidence": "样本不足 (0/10)",
+        "triggered": false,
+        "timestamp": "2026-05-27T18:48:44.400399"
+      },
+      {
+        "dimension": "exec_performance",
+        "magnitude": 0.0,
+        "threshold": 300,
+        "evidence": "样本不足 (0/5)",
+        "triggered": false,
+        "timestamp": "2026-05-27T18:48:44.400422"
+      },
+      {
+        "dimension": "rule_conflict",
+        "magnitude": 0.0,
+        "threshold": 0.0,
+        "evidence": "检测到 0 条规则冲突，最近: ",
+        "triggered": false,
+        "timestamp": "2026-05-27T18:48:44.400440"
+      },
+      {
+        "dimension": "user_interaction",
+        "magnitude": 0.0,
+        "threshold": 3.0,
+        "evidence": "样本不足 (0/5)",
+        "triggered": false,
+        "timestamp": "2026-05-27T18:48:44.400453"
+      }
+    ]
+  },
+  {
+    "loop_id": "loop_1779879043",
+    "timestamp": "2026-05-27T18:50:43.343716",
+    "signals": [
+      {
+        "dimension": "output_quality",
+        "magnitude": 0.0,
+        "threshold": 0.2,
+        "evidence": "样本不足 (0/10)",
+        "triggered": false,
+        "timestamp": "2026-05-27T18:50:43.342589"
+      },
+      {
+        "dimension": "exec_performance",
+        "magnitude": 0.0,
+        "threshold": 300,
+        "evidence": "样本不足 (0/5)",
+        "triggered": false,
+        "timestamp": "2026-05-27T18:50:43.342604"
+      },
+      {
+        "dimension": "rule_conflict",
+        "magnitude": 0.0,
+        "threshold": 0.0,
+        "evidence": "检测到 0 条规则冲突，最近: ",
+        "triggered": false,
+        "timestamp": "2026-05-27T18:50:43.342612"
+      },
+      {
+        "dimension": "user_interaction",
+        "magnitude": 0.0,
+        "threshold": 3.0,
+        "evidence": "样本不足 (0/5)",
+        "triggered": false,
+        "timestamp": "2026-05-27T18:50:43.342618"
+      }
+    ]
+  },
+  {
+    "loop_id": "loop_1779879116",
+    "timestamp": "2026-05-27T18:51:56.466238",
+    "signals": [
+      {
+        "dimension": "output_quality",
+        "magnitude": 0.0,
+        "threshold": 0.2,
+        "evidence": "样本不足 (0/10)",
+        "triggered": false,
+        "timestamp": "2026-05-27T18:51:56.464921"
+      },
+      {
+        "dimension": "exec_performance",
+        "magnitude": 0.0,
+        "threshold": 300,
+        "evidence": "样本不足 (0/5)",
+        "triggered": false,
+        "timestamp": "2026-05-27T18:51:56.464937"
+      },
+      {
+        "dimension": "rule_conflict",
+        "magnitude": 0.0,
+        "threshold": 0.0,
+        "evidence": "检测到 0 条规则冲突，最近: ",
+        "triggered": false,
+        "timestamp": "2026-05-27T18:51:56.464946"
+      },
+      {
+        "dimension": "user_interaction",
+        "magnitude": 0.0,
+        "threshold": 3.0,
+        "evidence": "样本不足 (0/5)",
+        "triggered": false,
+        "timestamp": "2026-05-27T18:51:56.464952"
+      }
+    ]
   }
 ]
